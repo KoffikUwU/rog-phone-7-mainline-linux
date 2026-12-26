@@ -33,6 +33,16 @@
 
 ---
 
+## 🔗 Ecosystem Repositories
+
+| Repository | Purpose |
+| :--- | :--- |
+| **[`KoffikUwU/rog-phone-7-mainline-linux`](https://github.com/KoffikUwU/rog-phone-7-mainline-linux)** *(this repo)* | Arch Linux ARM + KDE Plasma Mobile 6 distribution, bare-metal ARM64 bootloader shim, configs & `boot_a` image |
+| **[`KoffikUwU/linux-asus-ai2205`](https://github.com/KoffikUwU/linux-asus-ai2205)** | Dedicated Mainline Linux `7.3.6` kernel source tree, drivers (`AMS678`, `IPA v5.5`, `ASoC`), `sm8550-asus-ai2205.dts` & kernel releases |
+| **[`KoffikUwU/rog-phone-7-bootloader-unlock`](https://github.com/KoffikUwU/rog-phone-7-bootloader-unlock)** | Offline bootloader unlock guide & reverse-engineered `fastboot oem auth-hash_2` hash calculator |
+
+---
+
 ## 📋 Device Specifications
 
 | Specification | Details |
@@ -82,11 +92,11 @@ To achieve clean autonomous booting **without touching `vendor_boot_a` or `init_
 - Embeds the compiled mainline `sm8550-asus-ai2205.dtb`, Linux `7.3.6` `Image`, and Arch `initramfs` (`zstd`) inside a single 72 MiB contiguous layout.
 - At early boot (before MMU), copies real memory nodes and bootloader parameters from ABL's FDT into our mainline DTB, patches `linux,initrd-start` / `linux,initrd-end`, and jumps cleanly into the mainline kernel.
 
-### 2. Custom Samsung `AMS678` OLED Driver ([`kernel/patches/`](kernel/patches/))
+### 2. Custom Samsung `AMS678` OLED Driver ([`linux-asus-ai2205`](https://github.com/KoffikUwU/linux-asus-ai2205))
 Reverse-engineered MIPI-DSI DCS initialization and DSC 1.1 parameters from stock DT into a native DRM panel driver (`panel-samsung-ams678.c`) supporting **60 / 90 / 120 / 144 Hz** modes and smooth hardware backlight control via `ae94000.dsi.0`. *(165 Hz is intentionally omitted because panel resume from blanking is unreliable at 165 Hz.)*
 
 ### 3. Deep Sleep & DDR Dynamic Frequency Scaling
-- Disabling the unused `crypto@1dfa000` (`qce`) node in [`dts/sm8550-asus-ai2205.dts`](dts/sm8550-asus-ai2205.dts) unblocks `sync_state()` on `qnoc-sm8550` interconnects — allowing DDR to scale dynamically from `2736 MHz` down to **`547 MHz`** at idle.
+- Disabling the unused `crypto@1dfa000` (`qce`) node in [`sm8550-asus-ai2205.dts`](https://github.com/KoffikUwU/linux-asus-ai2205/blob/main/arch/arm64/boot/dts/qcom/sm8550-asus-ai2205.dts) unblocks `sync_state()` on `qnoc-sm8550` interconnects — allowing DDR to scale dynamically from `2736 MHz` down to **`547 MHz`** at idle.
 - `pcie_aspm.policy=powersave` reduces WCN7850 idle power without breaking Wi-Fi resume.
 - `hexagonrpcd` systemd drop-ins clear the default `ConditionPathExists=/dev/fastrpc-adsp` race condition so `rog7-wait-fastrpc.sh` runs reliably on every cold boot.
 - Verified `deep` suspend (`rtcwake -m mem -s 6`) with clean resume of OLED, Wi-Fi, 4G modem, speakers, and sensors.
@@ -105,12 +115,6 @@ rog-phone-7-mainline-linux/
 ├── boot/
 │   ├── build-arch-boot.sh            # Compiles DTB + ARM64 shim + header v4 boot_a image
 │   └── shim/                         # Bare-metal ARM64 FDT/initrd loader (start.S, dtb_patch.c, linker.ld)
-├── dts/
-│   └── sm8550-asus-ai2205.dts        # Complete mainline Device Tree for ROG Phone 7 (AI2205)
-├── kernel/
-│   ├── sm8550.config                 # SM8550 kernel config fragment
-│   ├── config-postmarketos-qcom-sm8550.aarch64
-│   └── patches/                      # 7 mainline Linux 7.3.6 patches (AMS678, IPA v5.5, ASoC, DTS)
 ├── configs/
 │   ├── audio/                        # ALSA UCM2, WirePlumber profile & open AudioReach topology
 │   ├── plasma/                       # KWin mobile defaults, PowerDevil (5m sleep) & KScreenLocker
@@ -129,13 +133,16 @@ rog-phone-7-mainline-linux/
 └── LICENSE                           # GPL-2.0-only
 ```
 
+> Kernel sources (`7.3.6`), drivers, `sm8550-asus-ai2205.dts`, and kernel releases live in **[`KoffikUwU/linux-asus-ai2205`](https://github.com/KoffikUwU/linux-asus-ai2205)**.
+
 ---
 
 ## 🚀 Quick Start (Build & Flash Guide)
 
 > [!TIP]
-> - **Need to unlock your bootloader first?** See our offline reverse-engineered unlock guide & tool: **[KoffikUwU/rog-phone-7-bootloader-unlock](https://github.com/KoffikUwU/rog-phone-7-bootloader-unlock)**.
-> - **Want prebuilt binaries?** Download ready-to-use `rog7-boot-a-shim.img`, `vbmeta-disabled.img`, `vmlinuz`, `sm8550-asus-ai2205.dtb`, `initramfs-rog7.img`, and kernel modules from **[GitHub Releases (`v1.0.0`)](https://github.com/KoffikUwU/rog-phone-7-mainline-linux/releases/latest)**.
+> - **Need to unlock your bootloader first?** See **[KoffikUwU/rog-phone-7-bootloader-unlock](https://github.com/KoffikUwU/rog-phone-7-bootloader-unlock)**.
+> - **Need the Linux `7.3.6` kernel sources, DTB, or modules?** See **[KoffikUwU/linux-asus-ai2205](https://github.com/KoffikUwU/linux-asus-ai2205)**.
+> - **Want the ready-to-flash `boot_a` image & initramfs?** Download `rog7-boot-a-shim.img`, `vbmeta-disabled.img`, and `initramfs-rog7.img` from **[GitHub Releases (`v1.0.0`)](https://github.com/KoffikUwU/rog-phone-7-mainline-linux/releases/latest)**.
 
 ```bash
 git clone https://github.com/KoffikUwU/rog-phone-7-mainline-linux.git

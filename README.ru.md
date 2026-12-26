@@ -33,6 +33,16 @@
 
 ---
 
+## 🔗 Связанные репозитории проекта
+
+| Репозиторий | Назначение |
+| :--- | :--- |
+| **[`KoffikUwU/rog-phone-7-mainline-linux`](https://github.com/KoffikUwU/rog-phone-7-mainline-linux)** *(текущий)* | Дистрибутив Arch Linux ARM + KDE Plasma Mobile 6, bare-metal ARM64-шим загрузчика, конфиги и образ `boot_a` |
+| **[`KoffikUwU/linux-asus-ai2205`](https://github.com/KoffikUwU/linux-asus-ai2205)** | Отдельный репозиторий исходников mainline-ядра Linux `7.3.6`, драйверы (`AMS678`, `IPA v5.5`, `ASoC`), `sm8550-asus-ai2205.dts` и релизы ядра |
+| **[`KoffikUwU/rog-phone-7-bootloader-unlock`](https://github.com/KoffikUwU/rog-phone-7-bootloader-unlock)** | Офлайн-гайд по разблокировке загрузчика и скрипт расчёта хеша `fastboot oem auth-hash_2` |
+
+---
+
 ## 📋 Характеристики устройства
 
 | Компонент | Описание |
@@ -82,11 +92,11 @@
 - Объединяет mainline-DTB `sm8550-asus-ai2205.dtb`, ядро Linux `7.3.6` (`Image`) и Arch `initramfs` (`zstd`) в единый образ 72 МиБ.
 - На раннем старте (до включения MMU) переносит реальную карту RAM из FDT загрузчика в наш mainline-DTB, прописывает `linux,initrd-start` / `linux,initrd-end` и передаёт управление mainline-ядру.
 
-### 2. Нативный драйвер OLED-панели Samsung `AMS678` ([`kernel/patches/`](kernel/patches/))
+### 2. Нативный драйвер OLED-панели Samsung `AMS678` ([`linux-asus-ai2205`](https://github.com/KoffikUwU/linux-asus-ai2205))
 Снятые со стокового DT команды инициализации MIPI-DSI и параметры DSC 1.1 перенесены в полноценный DRM-драйвер (`panel-samsung-ams678.c`) с поддержкой **60 / 90 / 120 / 144 Гц** и плавной аппаратной регулировкой яркости. *(Режим 165 Гц убран намеренно из-за нестабильного выхода панели из гашения экрана на 165 Гц.)*
 
 ### 3. Глубокий сон и энергосбережение
-- Отключение неиспользуемого узла `crypto@1dfa000` (`qce`) в [`dts/sm8550-asus-ai2205.dts`](dts/sm8550-asus-ai2205.dts) разблокировало `sync_state()` на шине `qnoc-sm8550` — DDR перестала залипать на `2736 МГц` и динамически снижается до **`547 МГц`** в простое.
+- Отключение неиспользуемого узла `crypto@1dfa000` (`qce`) в [`sm8550-asus-ai2205.dts`](https://github.com/KoffikUwU/linux-asus-ai2205/blob/main/arch/arm64/boot/dts/qcom/sm8550-asus-ai2205.dts) разблокировало `sync_state()` на шине `qnoc-sm8550` — DDR перестала залипать на `2736 МГц` и динамически снижается до **`547 МГц`** в простое.
 - `pcie_aspm.policy=powersave` снижает потребление PCIe/Wi-Fi `WCN7850` без потери стабильности после сна.
 - В drop-in конфигах `hexagonrpcd` убрана гонка `ConditionPathExists=/dev/fastrpc-adsp`, благодаря чему автоповорот стабильно стартует при каждой загрузке.
 - Настроены смартфонные профили сна в KDE Plasma (`powerdevilrc`, `kscreenlockerrc`) и `MemorySleepMode=deep`; живой цикл `rtcwake -m mem -s 6` подтверждает чистое пробуждение всех подсистем.
@@ -105,12 +115,6 @@ rog-phone-7-mainline-linux/
 ├── boot/
 │   ├── build-arch-boot.sh            # Сборка DTB + ARM64 shim + boot_a (header v4)
 │   └── shim/                         # Bare-metal ARM64 загрузчик (start.S, dtb_patch.c, linker.ld)
-├── dts/
-│   └── sm8550-asus-ai2205.dts        # Рабочий mainline Device Tree для ROG Phone 7 (AI2205)
-├── kernel/
-│   ├── sm8550.config                 # Фрагмент конфига ядра под SM8550
-│   ├── config-postmarketos-qcom-sm8550.aarch64
-│   └── patches/                      # 7 патчей под Linux 7.3.6 (AMS678, IPA v5.5, ASoC, DTS)
 ├── configs/
 │   ├── audio/                        # ALSA UCM2, профиль WirePlumber и открытая топология AudioReach
 │   ├── plasma/                       # Конфиги KWin, PowerDevil (сон 5 мин) и KScreenLocker
@@ -129,13 +133,16 @@ rog-phone-7-mainline-linux/
 └── LICENSE                           # GPL-2.0-only
 ```
 
+> Исходники ядра (`7.3.6`), драйверы, `sm8550-asus-ai2205.dts` и релизы ядра находятся в отдельном репозитории **[`KoffikUwU/linux-asus-ai2205`](https://github.com/KoffikUwU/linux-asus-ai2205)**.
+
 ---
 
 ## 🚀 Быстрый старт (сборка и прошивка)
 
 > [!TIP]
-> - **Нужно сначала разблокировать загрузчик?** Смотри наш офлайн-гайд и скрипт без ключа ASUS: **[KoffikUwU/rog-phone-7-bootloader-unlock](https://github.com/KoffikUwU/rog-phone-7-bootloader-unlock)**.
-> - **Нужны готовые бинарники?** Скачай предсобранные `rog7-boot-a-shim.img`, `vbmeta-disabled.img`, ядро `vmlinuz`, `sm8550-asus-ai2205.dtb`, `initramfs-rog7.img` и модули ядра на странице **[Releases (`v1.0.0`)](https://github.com/KoffikUwU/rog-phone-7-mainline-linux/releases/latest)**.
+> - **Нужно сначала разблокировать загрузчик?** Смотри **[KoffikUwU/rog-phone-7-bootloader-unlock](https://github.com/KoffikUwU/rog-phone-7-bootloader-unlock)**.
+> - **Нужны исходники ядра Linux `7.3.6`, DTB или модули?** Смотри **[KoffikUwU/linux-asus-ai2205](https://github.com/KoffikUwU/linux-asus-ai2205)**.
+> - **Нужен готовый `boot_a` образ и initramfs?** Скачай `rog7-boot-a-shim.img`, `vbmeta-disabled.img` и `initramfs-rog7.img` на странице **[Releases (`v1.0.0`)](https://github.com/KoffikUwU/rog-phone-7-mainline-linux/releases/latest)**.
 
 ```bash
 git clone https://github.com/KoffikUwU/rog-phone-7-mainline-linux.git

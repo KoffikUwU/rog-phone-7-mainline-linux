@@ -17,7 +17,7 @@ OUT_VBMETA="$OUT_DIR/vbmeta-disabled.img"
 mkdir -p "$OUT_DIR"
 
 echo "==> Patching chosen/bootargs with root=UUID=$ROOT_UUID"
-DTS_SRC="${DTS_SRC:-$SCRIPT_DIR/../dts/sm8550-asus-ai2205.dts}"
+DTS_SRC="${DTS_SRC:-$SCRIPT_DIR/../../linux-asus-ai2205/arch/arm64/boot/dts/qcom/sm8550-asus-ai2205.dts}"
 DTS_BUILD="$OUT_DIR/sm8550-asus-ai2205-arch.dts"
 DTB_BUILD="$OUT_DIR/sm8550-asus-ai2205-arch.dtb"
 
