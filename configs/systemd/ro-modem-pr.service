@@ -1,0 +1,12 @@
+[Unit]
+Description=Mount modem_a strictly read-only for tqftpserv modem_pr
+Before=tqftpserv.service ModemManager.service
+After=systemd-udev-settle.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'mkdir -p /run/ro_modem && (mountpoint -q /run/ro_modem || mount -o ro /dev/disk/by-partlabel/modem_a /run/ro_modem) && ln -sfn /run/ro_modem/image/modem_pr /usr/lib/firmware/qcom/sm8550/asus/ai2205/modem_pr'
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,43 @@
+# Build outputs & binary images
+*.img
+*.raw
+*.simg
+*.dtb
+*.o
+*.elf
+*.bin
+!configs/audio/topology/ASUS-AI2205-tplg.bin
+Image
+Image.gz
+vmlinuz
+initramfs*
+out/
+build/
+rootfs/
+downloads/
+
+# Proprietary firmware & EFS / modem backups (NEVER commit!)
+*.mdt
+*.mbn
+*.b0*
+*.b1*
+*.b2*
+*.b3*
+*.fw
+*.melf
+firmware/
+backups/
+efs/
+*modemst*
+*persist*
+
+# Private keys, secrets & local state
+*.key
+*.pem
+*id_rsa*
+*id_ed25519*
+*pmos_test_key*
+root-uuid.txt
+SHA256SUMS
+.DS_Store
+*~

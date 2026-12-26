@@ -1,0 +1,6 @@
+# The modem EFS partitions on the ROG Phone 7 are labelled modemst1/modemst2/fsg/fsc
+# while rmtfs looks for /dev/disk/by-partlabel/modem_fs{1,2,fg,sc}.
+SUBSYSTEM=="block", ENV{ID_PART_ENTRY_NAME}=="modemst1", SYMLINK+="disk/by-partlabel/modem_fs1"
+SUBSYSTEM=="block", ENV{ID_PART_ENTRY_NAME}=="modemst2", SYMLINK+="disk/by-partlabel/modem_fs2"
+SUBSYSTEM=="block", ENV{ID_PART_ENTRY_NAME}=="fsg", SYMLINK+="disk/by-partlabel/modem_fsg"
+SUBSYSTEM=="block", ENV{ID_PART_ENTRY_NAME}=="fsc", SYMLINK+="disk/by-partlabel/modem_fsc"

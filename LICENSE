@@ -1,0 +1,21 @@
+GNU GENERAL PUBLIC LICENSE
+Version 2, June 1991
+
+Copyright (C) 2026 ASUS ROG Phone 7 Mainline Linux Contributors
+
+This program is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 2 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License along
+with this program; if not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0.html>.
+
+Note: Device Tree sources, Linux kernel patches, and the ARM64 bootloader shim
+are licensed under GPL-2.0-only for compatibility with the upstream Linux kernel.
+Configuration files and helper scripts may also be used under GPL-2.0-or-later.
