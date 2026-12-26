@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-BASE="$HOME/rog7-linux"
-ARCH="$BASE/arch-plasma"
-ROOTFS="$ARCH/rootfs"
-OUT="$ARCH/out"
-TARBALL="$ARCH/downloads/ArchLinuxARM-aarch64-latest.tar.gz"
+REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+BASE="${BASE:-$(cd "$REPO_DIR/.." && pwd)}"
+ARCH="$REPO_DIR"
+ROOTFS="${ROOTFS:-$ARCH/rootfs}"
+OUT="${OUT:-$ARCH/out}"
+TARBALL="${TARBALL:-$ARCH/downloads/ArchLinuxARM-aarch64-latest.tar.gz}"
 
 mkdir -p "$OUT"
 
@@ -43,12 +44,12 @@ cp -a "$ARCH/src/"* "$ROOTFS/tmp/rog7-assets/src/"
 cp -a "$BASE/kernel/prebuilt/linux-postmarketos-qcom-sm8550-7.3.6-r9.apk" "$ROOTFS/tmp/rog7-assets/"
 cp -a "$BASE/kernel/prebuilt/sm8550-asus-ai2205.dtb" "$ROOTFS/tmp/rog7-assets/"
 cp -a "$BASE/firmware/firmware-asus-ai2205-1.tar.gz" "$ROOTFS/tmp/rog7-assets/"
-cp -a "$BASE/firmware/ASUS-AI2205-tplg.bin" "$ROOTFS/tmp/rog7-assets/"
-cp -a "$BASE/firmware/ucm2/"* "$ROOTFS/tmp/rog7-assets/ucm2/"
-cp -a "$BASE/firmware/configs/"* "$ROOTFS/tmp/rog7-assets/configs/"
+cp -a "$ARCH/configs/audio/topology/ASUS-AI2205-tplg.bin" "$ROOTFS/tmp/rog7-assets/"
+cp -a "$ARCH/configs/audio/ucm2/"* "$ROOTFS/tmp/rog7-assets/ucm2/"
+cp -a "$ARCH/configs/audio/wireplumber/"* "$ARCH/configs/udev/"* "$ARCH/configs/systemd/"* "$ARCH/configs/plasma/"* "$ROOTFS/tmp/rog7-assets/configs/"
 [ -n "${ROG7_SSH_PUBKEY:-}" ] && [ -f "$ROG7_SSH_PUBKEY" ] && cp -a "$ROG7_SSH_PUBKEY" "$ROOTFS/tmp/rog7-assets/authorized_keys" || true
-cp -a "$ARCH/usb-rndis-gadget.sh" "$ROOTFS/tmp/rog7-assets/"
-cp -a "$ARCH/chroot-setup.sh" "$ROOTFS/tmp/chroot-setup.sh"
+cp -a "$ARCH/scripts/usb-rndis-gadget.sh" "$ROOTFS/tmp/rog7-assets/"
+cp -a "$ARCH/scripts/chroot-setup.sh" "$ROOTFS/tmp/chroot-setup.sh"
 chmod +x "$ROOTFS/tmp/chroot-setup.sh"
 
 # Mount minimal virtual filesystems for chroot
