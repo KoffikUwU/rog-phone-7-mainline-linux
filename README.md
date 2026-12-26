@@ -1,209 +1,129 @@
-<div align="center">
+**ENG** | [RU](README.ru.md)
 
-# 📱 Mainline Linux on ASUS ROG Phone 7 (`AI2205`)
+# ASUS ROG Phone 7 (AI2205) — Mainline Linux
 
-### Arch Linux ARM (`aarch64`) + KDE Plasma Mobile 6 on Snapdragon 8 Gen 2 (`SM8550`)
+Arch Linux ARM (`aarch64`) + KDE Plasma Mobile 6 running on mainline Linux `7.3.6` on the ASUS ROG Phone 7 (`AI2205`, Snapdragon 8 Gen 2 / SM8550). Boots autonomously from `boot_a` with the rootfs on `userdata` (`/dev/sda25`).
 
-[![SoC](https://img.shields.io/badge/SoC-Qualcomm%20SM8550%20(8%20Gen%202)-3253DC?style=for-the-badge&logo=qualcomm&logoColor=white)](https://www.qualcomm.com/)
-[![Kernel](https://img.shields.io/badge/Linux%20Kernel-7.3.6%20Mainline-FCC624?style=for-the-badge&logo=linux&logoColor=black)](https://kernel.org/)
-[![Distro](https://img.shields.io/badge/OS-Arch%20Linux%20ARM-1793D1?style=for-the-badge&logo=archlinux&logoColor=white)](https://archlinuxarm.org/)
-[![DE](https://img.shields.io/badge/UI-KDE%20Plasma%20Mobile%206-1D99F3?style=for-the-badge&logo=kde&logoColor=white)](https://plasma-mobile.org/)
-[![Release](https://img.shields.io/github/v/release/KoffikUwU/rog-phone-7-mainline-linux?style=for-the-badge&color=10B981)](https://github.com/KoffikUwU/rog-phone-7-mainline-linux/releases/latest)
-[![License](https://img.shields.io/badge/License-GPL--2.0-green?style=for-the-badge)](LICENSE)
-[![Stars](https://img.shields.io/github/stars/KoffikUwU/rog-phone-7-mainline-linux?style=for-the-badge&color=F59E0B)](https://github.com/KoffikUwU/rog-phone-7-mainline-linux/stargazers)
-[![Last Commit](https://img.shields.io/github/last-commit/KoffikUwU/rog-phone-7-mainline-linux?style=for-the-badge&color=8B5CF6)](https://github.com/KoffikUwU/rog-phone-7-mainline-linux/commits/main)
+Related repositories:
+- [linux-asus-ai2205](https://github.com/KoffikUwU/linux-asus-ai2205) — Linux `7.3.6` kernel source tree, drivers, `sm8550-asus-ai2205.dts`, defconfig, and prebuilt kernel releases
+- [rog-phone-7-bootloader-unlock](https://github.com/KoffikUwU/rog-phone-7-bootloader-unlock) — offline bootloader unlock guide and hash calculator (`fastboot oem auth-hash_2`)
 
-**ENG** | **[RU](README.ru.md)**
+Prebuilt `boot_a` image (`rog7-boot-a-shim.img`), `vbmeta-disabled.img`, and `initramfs-rog7.img` are in [Releases](https://github.com/KoffikUwU/rog-phone-7-mainline-linux/releases/latest).
 
----
+## Before touching fastboot
 
-*A complete mainline Linux bring-up for the **ASUS ROG Phone 7 (`AI2205`)** featuring a custom bare-metal ARM64 bootloader shim, native 144 Hz AMOLED DRM driver, Adreno 740 GPU acceleration, stereo speakers, Wi-Fi 7, Bluetooth, 4G LTE modem, sensors, cameras, and working deep sleep.*
+Don't skip this if you don't want to disassemble the phone for EDL 9008 testpoints:
 
-</div>
+1. Back up EFS and calibration partitions first (`modemst1`, `modemst2`, `fsg`, `fsc`, `persist`, `asuskey*`) and keep the backup offline.
+2. Never run `fastboot set_active b` and never touch `xbl`, `abl`, `tz`, `hyp`, `aop`, `devcfg`, `vendor_boot`, `init_boot`, or `dtbo`.
+3. Always test new boot images in RAM with `fastboot boot` first.
+4. Before flashing permanently, verify `fastboot getvar current-slot` returns `a`, and only flash `boot_a` (plus `userdata` on initial install).
 
----
+## Hardware status
 
-> [!CAUTION]
-> ### ⚠️ CRITICAL SAFETY RULES — READ BEFORE FLASHING
-> Unlocking and flashing Qualcomm SM8550 devices can brick your phone into **Qualcomm EDL (9008)** mode if done carelessly. Follow these **non-negotiable** rules:
-> 1. **ALWAYS back up your EFS & calibration partitions first** (`modemst1`, `modemst2`, `fsg`, `fsc`, `persist`, `asuskey*`) and keep them strictly offline — **never lose or overwrite them**.
-> 2. **NEVER run `fastboot set_active b`** and **NEVER touch `xbl`, `abl`, `tz`, `hyp`, `aop`, `devcfg`, `vendor_boot`, `init_boot`, or `dtbo`**.
-> 3. **ALWAYS test new kernels in RAM first** using `fastboot boot rog7-boot-a-shim.img` before flashing anything permanently.
-> 4. When flashing permanently, verify `fastboot getvar current-slot` returns **`a`**, and flash **ONLY `boot_a`** (plus `userdata` on initial installation).
+Tested on ROG Phone 7 (`AI2205`, WW, ER board revision).
 
----
+| Component | Status | Notes |
+|---|---|---|
+| Boot | Working | Autonomous boot from `boot_a` via custom ARM64 DTB+initramfs shim (Android header v4) |
+| Display | Working | Samsung `AMS678` AMOLED (`1080x2448`), 60/90/120/144 Hz, hardware brightness (`ae94000.dsi.0`). 165 Hz dropped because panel resume from blanking is flaky at 165 Hz |
+| GPU | Working | Adreno 740, Mesa Freedreno / Turnip, Plasma Mobile 6 Wayland runs smoothly |
+| Touchscreen | Working | FocalTech `edt-ft5x06` over I2C |
+| Buttons | Working | Power (`pmk8350-pwrkey`) and Volume Up/Down (`gpio-keys`), wakes from sleep |
+| UFS 4.0 storage | Working | Rootfs on `userdata` (`/dev/sda25`, 4K sector ext4), auto-resized on first boot + zram |
+| Wi-Fi | Working | WCN7850 (`ath12k` over PCIe Gen2 x2), `pcie_aspm.policy=powersave`, reconnects after sleep |
+| Bluetooth | Working | WCN7850 over UART (`hci0`), BlueZ + audio headsets |
+| 4G LTE | Working | `ModemManager` + IPA v5.5 (`rmnet_ipa0` / `qmapmux0.0`) + `qrtr`, `pd-mapper`, `rmtfs`, `tqftpserv` |
+| Speakers | Working | Dual Cirrus Logic `CS35L45` over `SENARY_MI2S_RX` + AudioReach + ALSA UCM2 + PipeWire |
+| Battery / charging | Working | `qcom-battmgr` (percentage, charging state, voltage/current/temp) |
+| Sensors / rotation | Working | `hexagonrpcd` (`rootpd` + `sensorspd`) + `iio-sensor-proxy`, mount matrix calibrated |
+| Flashlight | Working | Rear LED (`white:flash`), works from Plasma quick settings |
+| Deep sleep / power | Working | `mem` (`deep`) suspend tested via `rtcwake`; DDR scales down to 547 MHz after disabling unused `crypto@1dfa000` |
+| USB RNDIS / SSH | Partial | Works (`172.16.42.1/24`) when booted with cable attached; cold boot without cable hits `dwc3-qcom` soft-reset `-ETIMEDOUT` (charging and fastboot unaffected, Wi-Fi SSH works fine) |
+| Cameras | Partial | Rear ultrawide (`ov13b10`) and macro (`ov8856`) capture via `qcom-camss` + `libcamera`, ISP/AWB tuning still rough |
+| Built-in mic / 3.5 mm | Not working | `WCD9385` stays `UNATTACHED` on both SoundWire buses (`swr1`/`swr2`) even with verified rails (`S6G=1.856V`, `L15B=1.8V`, `BOB1=3.32V`), `gpio108` reset, and exact 9.600 MHz clocks. Bluetooth headset / USB-C mic works as a workaround |
+| Vibration | Not working | Uses external `awinic,haptic_hv` on I2C `0x5a`, no mainline driver yet |
 
-## 🔗 Ecosystem Repositories
+## Notes & workarounds
 
-| Repository | Purpose |
-| :--- | :--- |
-| **[`KoffikUwU/rog-phone-7-mainline-linux`](https://github.com/KoffikUwU/rog-phone-7-mainline-linux)** *(this repo)* | Arch Linux ARM + KDE Plasma Mobile 6 distribution, bare-metal ARM64 bootloader shim, configs & `boot_a` image |
-| **[`KoffikUwU/linux-asus-ai2205`](https://github.com/KoffikUwU/linux-asus-ai2205)** | Dedicated Mainline Linux `7.3.6` kernel source tree, drivers (`AMS678`, `IPA v5.5`, `ASoC`), `sm8550-asus-ai2205.dts` & kernel releases |
-| **[`KoffikUwU/rog-phone-7-bootloader-unlock`](https://github.com/KoffikUwU/rog-phone-7-bootloader-unlock)** | Offline bootloader unlock guide & reverse-engineered `fastboot oem auth-hash_2` hash calculator |
+- **ARM64 bootloader shim (`boot/shim/`):** ASUS ABL expects header v4 in `boot_a` and ignores appended DTBs or ramdisks. To avoid modifying `vendor_boot_a`/`init_boot_a`, the shim is packed as the kernel payload together with `sm8550-asus-ai2205.dtb`, Linux `Image`, and the zstd `initramfs` in a 72 MiB layout. At early boot it copies the real memory map from ABL's FDT into the mainline DTB, sets `linux,initrd-start`/`end`, and jumps to the kernel.
+- **DDR frequency scaling:** `crypto@1dfa000` (`qce`) had no driver loaded and kept `sync_state()` stuck on `qnoc-sm8550` interconnects, pinning DDR at 2736 MHz. Disabling it in the DTS allows DDR to drop down to 547 MHz at idle.
+- **Sensors boot race:** upstream `hexagonrpcd-adsp-*.service` units ship with `ConditionPathExists=/dev/fastrpc-adsp`, which fails if systemd checks before ADSP exposes the device node. The drop-ins in `configs/systemd/` clear `ConditionPathExists=` and wait via `rog7-wait-fastrpc.sh`.
+- **Modem read-only mount:** `ro-modem-pr.service` mounts `modem_a` strictly read-only so `tqftpserv` can read carrier configs without touching stock partitions.
 
----
+## Layout
 
-## 📋 Device Specifications
-
-| Specification | Details |
-| :--- | :--- |
-| **Model / Codename** | ASUS ROG Phone 7 (`AI2205`, board `ER`) |
-| **SoC** | Qualcomm Snapdragon 8 Gen 2 (`SM8550` / `kalama`, 1+4+3 Kryo) |
-| **GPU** | Qualcomm Adreno 740 (`Freedreno` / `Turnip` Vulkan + OpenGL) |
-| **Display** | 6.78" Samsung `AMS678` AMOLED, `1080×2448`, up to 144 Hz (`MSM DRM` + DSC) |
-| **Touchscreen** | FocalTech `FT5x06` (`edt-ft5x06` over I2C) |
-| **Storage** | 256 GB UFS 4.0 (4K sector size, Arch rootfs on `userdata` `/dev/sda25`) |
-| **Connectivity** | Qualcomm `WCN7850` (Wi-Fi 7 via `ath12k` PCIe + Bluetooth via UART) & SM8550 4G/5G Modem (`IPA v5.5`) |
-| **Audio** | Dual Cirrus Logic `CS35L45` stereo speaker amps (`SENARY_MI2S_RX` + AudioReach) + `WCD9385` codec |
-| **Cameras** | Rear ultrawide `OV13B10`, rear macro `OV8856` (`qcom-camss` + `libcamera`), rear flash LED |
-
----
-
-## 🧩 Hardware Support Status
-
-| Subsystem | Status | Implementation & Notes |
-| :--- | :---: | :--- |
-| **Boot / Bootloader** | ✅ Working | Autonomous boot from `boot_a` via bare-metal **ARM64 DTB+initramfs shim** (Android header v4) |
-| **Display (AMOLED)** | ✅ Working | Custom `panel-samsung-ams678` MSM DRM driver (`1080×2448` @ **144 / 120 / 90 / 60 Hz**, hardware backlight) |
-| **GPU (Adreno 740)** | ✅ Working | Hardware acceleration via `msm` + `Mesa Freedreno` / `Turnip` (smooth Plasma Mobile 6 Wayland) |
-| **Touchscreen** | ✅ Working | `edt-ft5x06` multitouch, responsive in Wayland & Plasma Virtual Keyboard |
-| **Physical Buttons** | ✅ Working | Power key (`pmk8350-pwrkey`) & Volume Up/Down (`gpio-keys`) with wake support |
-| **UFS 4.0 Storage** | ✅ Working | Full read/write speed on `userdata` (`/dev/sda25`), auto-resize ext4 rootfs + `zram` swap |
-| **Wi-Fi (WCN7850)** | ✅ Working | `ath12k` over PCIe Gen2 x2 with `pcie_aspm.policy=powersave` & power save enabled |
-| **Bluetooth** | ✅ Working | `hci0` via `WCN7850` UART (`BlueZ` + audio headphones/HFP headset support) |
-| **4G LTE Cellular** | ✅ Working | `ModemManager` + `IPA v5.5` (`rmnet_ipa0` / `qmapmux0.0`) + `qrtr` / `pd-mapper` / `rmtfs` / `tqftpserv` |
-| **Stereo Speakers** | ✅ Working | Dual `CS35L45` via `SENARY_MI2S_RX` + AudioReach topology + ALSA UCM2 + PipeWire |
-| **Battery & Charging** | ✅ Working | `qcom-battmgr` (percentage, charging status, voltage/current/temperature reporting) |
-| **Sensors & Auto-Rotate** | ✅ Working | `hexagonrpcd` (`rootpd` + `sensorspd`) + `iio-sensor-proxy` (boot race fixed, calibrated mount matrix) |
-| **Flashlight** | ✅ Working | Hardware LED (`white:flash`), works from Plasma Quick Settings |
-| **Deep Sleep & Power** | ✅ Working | `mem` (`deep`) suspend verified via `rtcwake`; DDR dynamic scaling down to **547 MHz** (`crypto@1dfa000` disabled) |
-| **USB RNDIS / SSH** | ✅ Working | Built-in USB Ethernet gadget (`172.16.42.1/24`) for reliable SSH access |
-| **Cameras (`OV13B10`/`OV8856`)** | ⚠️ Partial | `qcom-camss` + `libcamera` capture works; ISP/AWB color tuning still needs refinement |
-| **Built-in Mic & 3.5 mm Jack** | ❌ Not Working | `WCD9385` stays `UNATTACHED` on SoundWire `swr1`/`swr2` (use Bluetooth HFP or USB-C mic as workaround) |
-| **Haptics (Vibration)** | ❌ Not Working | Uses external `awinic,haptic_hv` I2C controller (no upstream mainline driver yet) |
-
----
-
-## 🔬 Technical Highlights
-
-### 1. Bare-Metal ARM64 Bootloader Shim ([`boot/shim/`](boot/shim/))
-ASUS ROG Phone 7's `ABL` expects Android Boot Image **Header v4** (`boot_a`) and ignores standard appended DTBs or ramdisks placed in `boot.img`.  
-To achieve clean autonomous booting **without touching `vendor_boot_a` or `init_boot_a`**, this port packages a compact bare-metal ARM64 shim (`start.S` + `dtb_patch.c`) as the `boot_a` kernel payload:
-- Embeds the compiled mainline `sm8550-asus-ai2205.dtb`, Linux `7.3.6` `Image`, and Arch `initramfs` (`zstd`) inside a single 72 MiB contiguous layout.
-- At early boot (before MMU), copies real memory nodes and bootloader parameters from ABL's FDT into our mainline DTB, patches `linux,initrd-start` / `linux,initrd-end`, and jumps cleanly into the mainline kernel.
-
-### 2. Custom Samsung `AMS678` OLED Driver ([`linux-asus-ai2205`](https://github.com/KoffikUwU/linux-asus-ai2205))
-Reverse-engineered MIPI-DSI DCS initialization and DSC 1.1 parameters from stock DT into a native DRM panel driver (`panel-samsung-ams678.c`) supporting **60 / 90 / 120 / 144 Hz** modes and smooth hardware backlight control via `ae94000.dsi.0`. *(165 Hz is intentionally omitted because panel resume from blanking is unreliable at 165 Hz.)*
-
-### 3. Deep Sleep & DDR Dynamic Frequency Scaling
-- Disabling the unused `crypto@1dfa000` (`qce`) node in [`sm8550-asus-ai2205.dts`](https://github.com/KoffikUwU/linux-asus-ai2205/blob/main/arch/arm64/boot/dts/qcom/sm8550-asus-ai2205.dts) unblocks `sync_state()` on `qnoc-sm8550` interconnects — allowing DDR to scale dynamically from `2736 MHz` down to **`547 MHz`** at idle.
-- `pcie_aspm.policy=powersave` reduces WCN7850 idle power without breaking Wi-Fi resume.
-- `hexagonrpcd` systemd drop-ins clear the default `ConditionPathExists=/dev/fastrpc-adsp` race condition so `rog7-wait-fastrpc.sh` runs reliably on every cold boot.
-- Verified `deep` suspend (`rtcwake -m mem -s 6`) with clean resume of OLED, Wi-Fi, 4G modem, speakers, and sensors.
-
-### 4. Modem & AudioReach Bring-Up
-- Includes IPA v5.5 patches (`0002`, `0005`, `0006`) for SM8550 SMEM size (`0x9000`) and modem RX buffer sizing so 4G LTE data flows reliably via `ModemManager`.
-- `ro-modem-pr.service` mounts `modem_a` strictly **read-only** so `tqftpserv` can serve carrier configs without ever modifying stock partitions.
-- Dual `CS35L45` amplifiers run via AudioReach (`ASUS-AI2205-tplg.bin`) + ALSA UCM2 + PipeWire (`51-asus-ai2205-hifi.conf`).
-
----
-
-## 📁 Repository Structure
-
-```text
-rog-phone-7-mainline-linux/
-├── boot/
-│   ├── build-arch-boot.sh            # Compiles DTB + ARM64 shim + header v4 boot_a image
-│   └── shim/                         # Bare-metal ARM64 FDT/initrd loader (start.S, dtb_patch.c, linker.ld)
-├── configs/
-│   ├── audio/                        # ALSA UCM2, WirePlumber profile & open AudioReach topology
-│   ├── plasma/                       # KWin mobile defaults, PowerDevil (5m sleep) & KScreenLocker
-│   ├── systemd/                      # Deep sleep, DNSSEC=no, hexagonrpcd/sensor race fixes, modem RO mount
-│   └── udev/                         # Camera, SSC sensor mount matrix & rmtfs EFS symlinks
-├── scripts/
-│   ├── build-all.sh                  # Unprivileged Arch Linux ARM + Plasma Mobile rootfs builder
-│   ├── chroot-setup.sh               # Configurable in-chroot system setup (ROG7_USER/PASS/TZ/SSH)
-│   ├── usb-rndis-gadget.sh           # USB RNDIS SSH gadget (172.16.42.1/24)
-│   ├── stream-userdata-usb.sh        # Compressed USB rootfs flasher (bypasses ABL sparse bug)
-│   ├── 10-rog7-wifi-reconnect.sh     # Fast Wi-Fi rescan/reconnect hook on deep sleep resume
-│   ├── rog7-wait-fastrpc.sh          # FastRPC readiness helper for hexagonrpcd
-│   └── rog7-wait-ssc.sh              # QRTR service 400 readiness helper for iio-sensor-proxy
-├── README.md                         # English documentation
-├── README.ru.md                      # Russian documentation
-└── LICENSE                           # GPL-2.0-only
+```
+boot/
+  build-arch-boot.sh        packs shim + DTB + kernel + initramfs into header v4 boot_a
+  shim/                     bare-metal ARM64 FDT/initrd loader (start.S, dtb_patch.c, linker.ld)
+configs/
+  audio/                    ALSA UCM2 (CS35L45), WirePlumber HiFi rule, AudioReach topology
+  plasma/                   kwinrc, powerdevilrc (5m battery sleep), kscreenlockerrc
+  systemd/                  deep sleep, DNSSEC=no, hexagonrpcd/sensor drop-ins, ro-modem-pr
+  udev/                     camera permissions, SSC sensor mount matrix, rmtfs EFS symlinks
+scripts/
+  build-all.sh              rootless (userns) Arch ARM + Plasma Mobile rootfs builder
+  chroot-setup.sh           in-chroot setup (configurable via ROG7_USER / ROG7_PASS / ROG7_TZ)
+  usb-rndis-gadget.sh       configfs USB RNDIS gadget (172.16.42.1/24)
+  stream-userdata-usb.sh    compressed USB rootfs flasher (works around ABL sparse bug)
+  10-rog7-wifi-reconnect.sh systemd-sleep hook to trigger Wi-Fi rescan on resume
+  rog7-wait-fastrpc.sh      waits for /dev/fastrpc-adsp
+  rog7-wait-ssc.sh          waits for QRTR service 400
 ```
 
-> Kernel sources (`7.3.6`), drivers, `sm8550-asus-ai2205.dts`, and kernel releases live in **[`KoffikUwU/linux-asus-ai2205`](https://github.com/KoffikUwU/linux-asus-ai2205)**.
+Kernel sources (`7.3.6`), drivers, and `sm8550-asus-ai2205.dts` are in [linux-asus-ai2205](https://github.com/KoffikUwU/linux-asus-ai2205).
 
----
+## Firmware
 
-## 🚀 Quick Start (Build & Flash Guide)
+Proprietary blobs are not included in this repo. Pull them read-only from your own `vendor_a` and `modem_a` partitions into `/usr/lib/firmware/qcom/sm8550/asus/ai2205/`:
 
-> [!TIP]
-> - **Need to unlock your bootloader first?** See **[KoffikUwU/rog-phone-7-bootloader-unlock](https://github.com/KoffikUwU/rog-phone-7-bootloader-unlock)**.
-> - **Need the Linux `7.3.6` kernel sources, DTB, or modules?** See **[KoffikUwU/linux-asus-ai2205](https://github.com/KoffikUwU/linux-asus-ai2205)**.
-> - **Want the ready-to-flash `boot_a` image & initramfs?** Download `rog7-boot-a-shim.img`, `vbmeta-disabled.img`, and `initramfs-rog7.img` from **[GitHub Releases (`v1.0.0`)](https://github.com/KoffikUwU/rog-phone-7-mainline-linux/releases/latest)**.
+- GPU: `a740_zap.mbn`, `a740_sqe.fw`
+- ADSP / sensors: `adsp.mdt`, `adsp_dtb.mdt`, `adsp.b*`, `battmgr.jsn`, plus sensor registry under `/usr/share/qcom/sm8550/asus/ai2205`
+- Modem / IPA: `modem.mdt`, `modem_dtb.mdt`, `modem.b*`, `ipa_fws.mdt`, `ipa_fws.b*`
+- Speakers: Cirrus Logic `cs35l45*` firmware/tuning files
+- Wi-Fi / BT: `linux-firmware-atheros` + WCN7850 board data
+
+## Building & flashing
+
+Requirements on host: `dtc`, `clang`, `lld`, `llvm-objcopy`, `mkbootimg`, `avbtool`, `python3`.
 
 ```bash
 git clone https://github.com/KoffikUwU/rog-phone-7-mainline-linux.git
+git clone https://github.com/KoffikUwU/linux-asus-ai2205.git
 cd rog-phone-7-mainline-linux
+
+# Pack boot_a image (pass path to vmlinuz, initramfs, and your userdata ext4 UUID)
+./boot/build-arch-boot.sh /path/to/vmlinuz /path/to/initramfs-rog7.img "<ROOT_UUID>"
 ```
 
-### 1. Proprietary Firmware (Not Included)
-Proprietary Qualcomm/ASUS firmware binaries are **not redistributed** in this repository. Extract them **read-only** from your own device's stock `vendor_a` and `modem_a` partitions into `/usr/lib/firmware/qcom/sm8550/asus/ai2205/`:
-- **GPU:** `a740_zap.mbn`, `a740_sqe.fw`
-- **ADSP & Sensors:** `adsp.mdt`, `adsp_dtb.mdt`, `adsp.b*`, `battmgr.jsn`, plus `/usr/share/qcom/sm8550/asus/ai2205` sensor registries
-- **Modem & IPA:** `modem.mdt`, `modem_dtb.mdt`, `modem.b*`, `ipa_fws.mdt`, `ipa_fws.b*`
-- **Speakers:** Cirrus Logic `cs35l45*` firmware/tuning blobs
-- **Wi-Fi / BT:** `linux-firmware-atheros` + `WCN7850` board data
+Test in RAM first (Fastboot: `Power + Vol-`):
 
-### 2. Build the Boot Image (`boot_a` Shim)
-Requires `dtc`, `clang`, `lld`, `llvm-objcopy`, `mkbootimg`, `avbtool`, and `python3`:
-```bash
-./boot/build-arch-boot.sh /path/to/vmlinuz /path/to/initramfs-rog7.img "<ROOT_EXT4_UUID>"
-```
-This outputs `rog7-boot-a-shim.img` and `vbmeta-disabled.img`.
-
-### 3. Test Safely in RAM First
-Boot the phone into Fastboot (`Power + Vol-`) and test **without flashing**:
 ```bash
 fastboot boot rog7-boot-a-shim.img
 ```
 
-### 4. Permanent Autonomous Flash (`boot_a` Only)
-Once verified in RAM and your Arch rootfs is installed on `userdata`:
+Flash permanently once verified in RAM (assuming rootfs is already on `userdata` and `vbmeta_a` has AVB disabled):
+
 ```bash
 fastboot getvar current-slot
-# MUST print: current-slot: a
+# must print: current-slot: a
 
-# Only needed once if AVB/verity is not already disabled on vbmeta_a:
+# only once if vbmeta_a still has verity/verification enabled:
 # fastboot --disable-verity --disable-verification flash vbmeta_a vbmeta-disabled.img
 
 fastboot flash boot_a rog7-boot-a-shim.img
 fastboot reboot
 ```
 
-### 5. Emergency USB SSH Access
-When connected to a PC over USB, the phone exposes an RNDIS Ethernet gadget at `172.16.42.1/24`:
+USB SSH (when booted with cable plugged into the bottom USB-C port):
+
 ```bash
-# On host PC (replace <usb-iface> with your USB Ethernet interface):
 sudo ip addr replace 172.16.42.2/24 dev <usb-iface>
 sudo ip link set <usb-iface> up
 ssh alarm@172.16.42.1
 ```
 
----
+## License
 
-## 🛠️ Known Issues & Roadmap
-
-- **WCD9385 SoundWire (`swr1`/`swr2`):** Power rails (`S6G = 1.856V`, `L15B = 1.8V`, `BOB1 = 3.32V`), `gpio108` reset, and exact `9.600 MHz` SoundWire clocks are verified on hardware, yet `WCD9385` remains `UNATTACHED` on both buses. Bluetooth HFP/HSP headsets and USB-C audio adapters work as a drop-in replacement.
-- **Camera ISP Tuning:** `OV13B10` (ultrawide) and `OV8856` (macro) stream frames via `libcamera`, but need proper tuning files for accurate white balance and noise reduction.
-- **Haptics:** Needs a mainline driver for `awinic,haptic_hv` (`I2C 0x5a`).
-- **Upstream Goal:** Clean up `sm8550-asus-ai2205.dts` and `panel-samsung-ams678.c` for submission to mainline Linux & `pmaports`.
-
----
-
-## 🙏 Credits & Disclaimer
-
-- Built on the shoulders of the **Linux kernel (`linux-msm` / Qualcomm SM8550)**, **postmarketOS**, **Arch Linux ARM**, **KDE Plasma Mobile**, **Freedreno/Mesa**, and **hexagonrpc** communities.
-- **Disclaimer:** This project is provided *"as is"* without warranty of any kind. You are solely responsible for any modifications made to your device.
+GPL-2.0-only. See [LICENSE](LICENSE). Provided as-is; flashing is at your own risk.
