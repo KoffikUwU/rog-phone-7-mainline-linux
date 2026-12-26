@@ -8,6 +8,7 @@
 [![Kernel](https://img.shields.io/badge/Linux%20Kernel-7.3.6%20Mainline-FCC624?style=for-the-badge&logo=linux&logoColor=black)](https://kernel.org/)
 [![Distro](https://img.shields.io/badge/OS-Arch%20Linux%20ARM-1793D1?style=for-the-badge&logo=archlinux&logoColor=white)](https://archlinuxarm.org/)
 [![DE](https://img.shields.io/badge/UI-KDE%20Plasma%20Mobile%206-1D99F3?style=for-the-badge&logo=kde&logoColor=white)](https://plasma-mobile.org/)
+[![Release](https://img.shields.io/github/v/release/KoffikUwU/rog-phone-7-mainline-linux?style=for-the-badge&color=10B981)](https://github.com/KoffikUwU/rog-phone-7-mainline-linux/releases/latest)
 [![License](https://img.shields.io/badge/License-GPL--2.0-green?style=for-the-badge)](LICENSE)
 [![Stars](https://img.shields.io/github/stars/KoffikUwU/rog-phone-7-mainline-linux?style=for-the-badge&color=F59E0B)](https://github.com/KoffikUwU/rog-phone-7-mainline-linux/stargazers)
 [![Last Commit](https://img.shields.io/github/last-commit/KoffikUwU/rog-phone-7-mainline-linux?style=for-the-badge&color=8B5CF6)](https://github.com/KoffikUwU/rog-phone-7-mainline-linux/commits/main)
@@ -131,6 +132,9 @@ rog-phone-7-mainline-linux/
 ---
 
 ## 🚀 Quick Start (Build & Flash Guide)
+
+> [!TIP]
+> **Want prebuilt binaries?** Download ready-to-use `rog7-boot-a-shim.img`, `vbmeta-disabled.img`, `vmlinuz`, `sm8550-asus-ai2205.dtb`, `initramfs-rog7.img`, and kernel modules from **[GitHub Releases (`v1.0.0`)](https://github.com/KoffikUwU/rog-phone-7-mainline-linux/releases/latest)**.
 
 ```bash
 git clone https://github.com/KoffikUwU/rog-phone-7-mainline-linux.git
