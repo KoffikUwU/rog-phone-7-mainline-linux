@@ -17,7 +17,7 @@ TurnOffDisplayWhenIdle=true
 
 [Battery][SuspendAndShutdown]
 AutoSuspendAction=1
-AutoSuspendIdleTimeoutSec=120
+AutoSuspendIdleTimeoutSec=300
 
 [LowBattery][Display]
 DimDisplayIdleTimeoutSec=30
