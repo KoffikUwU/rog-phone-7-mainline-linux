@@ -134,7 +134,8 @@ rog-phone-7-mainline-linux/
 ## 🚀 Quick Start (Build & Flash Guide)
 
 > [!TIP]
-> **Want prebuilt binaries?** Download ready-to-use `rog7-boot-a-shim.img`, `vbmeta-disabled.img`, `vmlinuz`, `sm8550-asus-ai2205.dtb`, `initramfs-rog7.img`, and kernel modules from **[GitHub Releases (`v1.0.0`)](https://github.com/KoffikUwU/rog-phone-7-mainline-linux/releases/latest)**.
+> - **Need to unlock your bootloader first?** See our offline reverse-engineered unlock guide & tool: **[KoffikUwU/rog-phone-7-bootloader-unlock](https://github.com/KoffikUwU/rog-phone-7-bootloader-unlock)**.
+> - **Want prebuilt binaries?** Download ready-to-use `rog7-boot-a-shim.img`, `vbmeta-disabled.img`, `vmlinuz`, `sm8550-asus-ai2205.dtb`, `initramfs-rog7.img`, and kernel modules from **[GitHub Releases (`v1.0.0`)](https://github.com/KoffikUwU/rog-phone-7-mainline-linux/releases/latest)**.
 
 ```bash
 git clone https://github.com/KoffikUwU/rog-phone-7-mainline-linux.git

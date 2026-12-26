@@ -134,7 +134,8 @@ rog-phone-7-mainline-linux/
 ## 🚀 Быстрый старт (сборка и прошивка)
 
 > [!TIP]
-> **Нужны готовые бинарники?** Скачай предсобранные `rog7-boot-a-shim.img`, `vbmeta-disabled.img`, ядро `vmlinuz`, `sm8550-asus-ai2205.dtb`, `initramfs-rog7.img` и модули ядра на странице **[Releases (`v1.0.0`)](https://github.com/KoffikUwU/rog-phone-7-mainline-linux/releases/latest)**.
+> - **Нужно сначала разблокировать загрузчик?** Смотри наш офлайн-гайд и скрипт без ключа ASUS: **[KoffikUwU/rog-phone-7-bootloader-unlock](https://github.com/KoffikUwU/rog-phone-7-bootloader-unlock)**.
+> - **Нужны готовые бинарники?** Скачай предсобранные `rog7-boot-a-shim.img`, `vbmeta-disabled.img`, ядро `vmlinuz`, `sm8550-asus-ai2205.dtb`, `initramfs-rog7.img` и модули ядра на странице **[Releases (`v1.0.0`)](https://github.com/KoffikUwU/rog-phone-7-mainline-linux/releases/latest)**.
 
 ```bash
 git clone https://github.com/KoffikUwU/rog-phone-7-mainline-linux.git
