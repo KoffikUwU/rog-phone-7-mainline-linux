@@ -9,6 +9,8 @@
 [![Distro](https://img.shields.io/badge/OS-Arch%20Linux%20ARM-1793D1?style=for-the-badge&logo=archlinux&logoColor=white)](https://archlinuxarm.org/)
 [![DE](https://img.shields.io/badge/UI-KDE%20Plasma%20Mobile%206-1D99F3?style=for-the-badge&logo=kde&logoColor=white)](https://plasma-mobile.org/)
 [![License](https://img.shields.io/badge/License-GPL--2.0-green?style=for-the-badge)](LICENSE)
+[![Stars](https://img.shields.io/github/stars/KoffikUwU/rog-phone-7-mainline-linux?style=for-the-badge&color=F59E0B)](https://github.com/KoffikUwU/rog-phone-7-mainline-linux/stargazers)
+[![Last Commit](https://img.shields.io/github/last-commit/KoffikUwU/rog-phone-7-mainline-linux?style=for-the-badge&color=8B5CF6)](https://github.com/KoffikUwU/rog-phone-7-mainline-linux/commits/main)
 
 **🇬🇧 English** | **[🇷🇺 Русский](README.ru.md)**
 
@@ -98,7 +100,7 @@ Reverse-engineered MIPI-DSI DCS initialization and DSC 1.1 parameters from stock
 ## 📁 Repository Structure
 
 ```text
-asus-rog-phone-7-linux/
+rog-phone-7-mainline-linux/
 ├── boot/
 │   ├── build-arch-boot.sh            # Compiles DTB + ARM64 shim + header v4 boot_a image
 │   └── shim/                         # Bare-metal ARM64 FDT/initrd loader (start.S, dtb_patch.c, linker.ld)
@@ -110,14 +112,15 @@ asus-rog-phone-7-linux/
 │   └── patches/                      # 7 mainline Linux 7.3.6 patches (AMS678, IPA v5.5, ASoC, DTS)
 ├── configs/
 │   ├── audio/                        # ALSA UCM2, WirePlumber profile & open AudioReach topology
-│   ├── plasma/                       # KWin mobile defaults, PowerDevil & KScreenLocker profiles
-│   ├── systemd/                      # Deep sleep, hexagonrpcd/iio-sensor-proxy race fixes, modem RO mount
+│   ├── plasma/                       # KWin mobile defaults, PowerDevil (5m sleep) & KScreenLocker
+│   ├── systemd/                      # Deep sleep, DNSSEC=no, hexagonrpcd/sensor race fixes, modem RO mount
 │   └── udev/                         # Camera, SSC sensor mount matrix & rmtfs EFS symlinks
 ├── scripts/
 │   ├── build-all.sh                  # Unprivileged Arch Linux ARM + Plasma Mobile rootfs builder
 │   ├── chroot-setup.sh               # Configurable in-chroot system setup (ROG7_USER/PASS/TZ/SSH)
 │   ├── usb-rndis-gadget.sh           # USB RNDIS SSH gadget (172.16.42.1/24)
 │   ├── stream-userdata-usb.sh        # Compressed USB rootfs flasher (bypasses ABL sparse bug)
+│   ├── 10-rog7-wifi-reconnect.sh     # Fast Wi-Fi rescan/reconnect hook on deep sleep resume
 │   ├── rog7-wait-fastrpc.sh          # FastRPC readiness helper for hexagonrpcd
 │   └── rog7-wait-ssc.sh              # QRTR service 400 readiness helper for iio-sensor-proxy
 ├── README.md                         # English documentation
@@ -128,6 +131,11 @@ asus-rog-phone-7-linux/
 ---
 
 ## 🚀 Quick Start (Build & Flash Guide)
+
+```bash
+git clone https://github.com/KoffikUwU/rog-phone-7-mainline-linux.git
+cd rog-phone-7-mainline-linux
+```
 
 ### 1. Proprietary Firmware (Not Included)
 Proprietary Qualcomm/ASUS firmware binaries are **not redistributed** in this repository. Extract them **read-only** from your own device's stock `vendor_a` and `modem_a` partitions into `/usr/lib/firmware/qcom/sm8550/asus/ai2205/`:

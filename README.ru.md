@@ -9,6 +9,8 @@
 [![Distro](https://img.shields.io/badge/OS-Arch%20Linux%20ARM-1793D1?style=for-the-badge&logo=archlinux&logoColor=white)](https://archlinuxarm.org/)
 [![DE](https://img.shields.io/badge/UI-KDE%20Plasma%20Mobile%206-1D99F3?style=for-the-badge&logo=kde&logoColor=white)](https://plasma-mobile.org/)
 [![License](https://img.shields.io/badge/License-GPL--2.0-green?style=for-the-badge)](LICENSE)
+[![Stars](https://img.shields.io/github/stars/KoffikUwU/rog-phone-7-mainline-linux?style=for-the-badge&color=F59E0B)](https://github.com/KoffikUwU/rog-phone-7-mainline-linux/stargazers)
+[![Last Commit](https://img.shields.io/github/last-commit/KoffikUwU/rog-phone-7-mainline-linux?style=for-the-badge&color=8B5CF6)](https://github.com/KoffikUwU/rog-phone-7-mainline-linux/commits/main)
 
 **[🇬🇧 English](README.md)** | **🇷🇺 Русский**
 
@@ -98,7 +100,7 @@
 ## 📁 Структура репозитория
 
 ```text
-asus-rog-phone-7-linux/
+rog-phone-7-mainline-linux/
 ├── boot/
 │   ├── build-arch-boot.sh            # Сборка DTB + ARM64 shim + boot_a (header v4)
 │   └── shim/                         # Bare-metal ARM64 загрузчик (start.S, dtb_patch.c, linker.ld)
@@ -110,14 +112,15 @@ asus-rog-phone-7-linux/
 │   └── patches/                      # 7 патчей под Linux 7.3.6 (AMS678, IPA v5.5, ASoC, DTS)
 ├── configs/
 │   ├── audio/                        # ALSA UCM2, профиль WirePlumber и открытая топология AudioReach
-│   ├── plasma/                       # Конфиги KWin, PowerDevil (сон) и KScreenLocker
-│   ├── systemd/                      # Deep sleep, фикс гонки hexagonrpcd/датчиков, RO-монтирование modem_a
+│   ├── plasma/                       # Конфиги KWin, PowerDevil (сон 5 мин) и KScreenLocker
+│   ├── systemd/                      # Deep sleep, DNSSEC=no, фикс гонки hexagonrpcd/датчиков, RO-монтирование modem_a
 │   └── udev/                         # Права на камеры, матрица осей датчиков и симлинки EFS для rmtfs
 ├── scripts/
 │   ├── build-all.sh                  # Сборка rootfs Arch Linux ARM + Plasma Mobile без root (userns)
 │   ├── chroot-setup.sh               # Настройка системы внутри chroot (ROG7_USER/PASS/TZ/SSH)
 │   ├── usb-rndis-gadget.sh           # USB RNDIS SSH-гаджет (172.16.42.1/24)
 │   ├── stream-userdata-usb.sh        # Быстрая заливка образа по USB (обход бага sparse в ABL ASUS)
+│   ├── 10-rog7-wifi-reconnect.sh     # Быстрое переподключение Wi-Fi сразу после выхода из сна
 │   ├── rog7-wait-fastrpc.sh          # Ожидание /dev/fastrpc-adsp перед запуском hexagonrpcd
 │   └── rog7-wait-ssc.sh              # Ожидание QRTR-сервиса 400 перед запуском iio-sensor-proxy
 ├── README.md                         # Документация на английском
@@ -128,6 +131,11 @@ asus-rog-phone-7-linux/
 ---
 
 ## 🚀 Быстрый старт (сборка и прошивка)
+
+```bash
+git clone https://github.com/KoffikUwU/rog-phone-7-mainline-linux.git
+cd rog-phone-7-mainline-linux
+```
 
 ### 1. Проприетарные фирмвари (не включены в репозиторий)
 Бинарные прошивки Qualcomm/ASUS **не распространяются** в репозитории. Извлеки их строго **read-only** со своих разделов `vendor_a` и `modem_a` в `/usr/lib/firmware/qcom/sm8550/asus/ai2205/`:
