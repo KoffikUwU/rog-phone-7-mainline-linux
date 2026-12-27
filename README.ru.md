@@ -38,8 +38,8 @@
 | Батарея и зарядка | Работает | `qcom-battmgr` (процент, статус зарядки, ток/напряжение/температура) |
 | Датчики и поворот | Работает | `hexagonrpcd` (`rootpd` + `sensorspd`) + `iio-sensor-proxy`, оси откалиброваны |
 | Фонарик | Работает | Задний светодиод (`white:flash`), работает из шторки Plasma |
-| Глубокий сон | Работает | `mem` (`deep`) проверен через `rtcwake`; DDR сбрасывает частоту до 547 МГц после отключения `crypto@1dfa000` |
-| USB RNDIS / SSH | Частично | Работает (`172.16.42.1/24`), если грузиться с кабелем; при старте без кабеля `dwc3-qcom` ловит `-ETIMEDOUT` (зарядка и fastboot работают, SSH по Wi-Fi тоже) |
+| Глубокий сон | Работает | `mem` (`deep`) проверен через `rtcwake`; DDR сбрасывает частоту до 547 МГц в простое (в т.ч. при старте без кабеля) |
+| USB RNDIS / SSH | Работает | `172.16.42.1/24` на нижнем USB-C, работает при холодном старте без кабеля и на горячую (`qcom,select-utmi-as-pipe-clk`) |
 | Камеры | Частично | Ширик (`ov13b10`) и макро (`ov8856`) снимают через `qcom-camss` + `libcamera`, но нужен тюнинг ISP/баланса белого |
 | Встроенный мик / 3.5 мм | Не работает | `WCD9385` не отзывается на SoundWire (`swr1`/`swr2`) несмотря на проверенные питания (`S6G=1.856В`, `L15B=1.8В`, `BOB1=3.32В`), ресет `gpio108` и 9.600 МГц на обеих шинах. Как обход — Bluetooth-гарнитура или USB-C микрофон |
 | Вибромотор | Не работает | Внешний `awinic,haptic_hv` на I2C `0x5a`, драйвера в mainline пока нет |
@@ -47,7 +47,7 @@
 ## Технические детали и грабли
 
 - **ARM64-шим (`boot/shim/`):** загрузчик ASUS (`ABL`) требует header v4 в `boot_a` и игнорирует стандартно приклеенный DTB/ramdisk. Чтобы не трогать `vendor_boot_a` и `init_boot_a`, шим упакован как ядро вместе с `sm8550-asus-ai2205.dtb`, Linux `Image` и zstd `initramfs` в единый образ 72 МиБ. При старте он копирует карту памяти из FDT загрузчика в наш DTB, прописывает `linux,initrd-start`/`end` и передаёт управление ядру.
-- **Частоты DDR:** неиспользуемый узел `crypto@1dfa000` (`qce`) без драйвера держал `sync_state()` на интерконнекте `qnoc-sm8550`, из-за чего память всегда висела на 2736 МГц. Отключение его в DTS позволило DDR спокойно сбрасываться до 547 МГц в простое.
+- **Частоты DDR и USB без кабеля:** раньше две вещи держали `sync_state()` на интерконнектах `qnoc-sm8550` и лочили память на 2736 МГц — неиспользуемый `crypto@1dfa000` (`qce`) без драйвера и таймаут софт-ресета `usb@a600000` (`-ETIMEDOUT`) при старте без кабеля из-за отсутствия `qcom,select-utmi-as-pipe-clk`. После отключения `crypto@1dfa000` и добавления `qcom,select-utmi-as-pipe-clk` в DTS `sync_state()` завершается, DDR спокойно сбрасывается до 547 МГц, а USB RNDIS подхватывается на горячую.
 - **Гонка старта датчиков:** в штатных юнитах `hexagonrpcd-adsp-*.service` стоит `ConditionPathExists=/dev/fastrpc-adsp` — если systemd проверял его чуть раньше появления узла ADSP, сервис просто пропускался. Drop-in в `configs/systemd/` сбрасывает это условие и ждёт узел через `rog7-wait-fastrpc.sh`.
 - **Счётчик попыток A/B слота (`qbootctl`):** загрузчик Qualcomm ABL уменьшает `tries` у `boot_a` на каждом ребуте, пока в GPT не стоит `successful=1` — без этого после пары перезагрузок слот перестаёт грузиться. Сервис `qbootctl-mark-successful.service` запускает `qbootctl -m` при старте, после чего обычные ребуты работают без ПК.
 - **Сон ModemManager и MTU:** `10-rog7-mm-suspend.conf` запускает `ModemManager --test-quick-suspend-resume` (убирает `SIGABRT` при уходе в сон с `qmapmux`), а `gsm.mtu=1496` + `ipv6.method=disabled` на сотовом профиле убирают спам MTU каждые 30 секунд.
@@ -64,8 +64,9 @@ configs/
   audio/                    ALSA UCM2 (CS35L45), правило WirePlumber HiFi, топология AudioReach
   networkmanager/           настройка Wi-Fi (без рандомизации MAC при скане)
   plasma/                   kwinrc, powerdevilrc (сон через 3 мин на батарее), kscreenlockerrc
+  ssh/                      запрет пароля в sshd (10-rog7-security.conf)
   sysctl/                   тюнинг VM / zram (99-rog7-performance.conf)
-  systemd/                  deep sleep, qbootctl-mark-successful, фикс сна ModemManager, MGLRU/GPU tmpfiles, drop-in для hexagonrpcd/датчиков, ro-modem-pr
+  systemd/                  deep sleep, лимит journald 100M, DNS/LLMNR, qbootctl-mark-successful, фикс сна ModemManager, MGLRU/GPU tmpfiles, drop-in для hexagonrpcd/датчиков, ro-modem-pr
   udev/                     права на камеры, матрица осей датчиков, симлинки EFS для rmtfs
 scripts/
   build-all.sh              сборка rootfs Arch ARM + Plasma Mobile без root (userns)
@@ -121,7 +122,7 @@ fastboot flash boot_a rog7-boot-a-shim.img
 fastboot reboot
 ```
 
-Доступ по USB SSH (если телефон загружен с кабелем в нижнем порту USB-C):
+Доступ по USB SSH (нижний порт USB-C, работает на горячую):
 
 ```bash
 sudo ip addr replace 172.16.42.2/24 dev <usb-iface>

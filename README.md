@@ -38,8 +38,8 @@ Tested on ROG Phone 7 (`AI2205`, WW, ER board revision).
 | Battery / charging | Working | `qcom-battmgr` (percentage, charging state, voltage/current/temp) |
 | Sensors / rotation | Working | `hexagonrpcd` (`rootpd` + `sensorspd`) + `iio-sensor-proxy`, mount matrix calibrated |
 | Flashlight | Working | Rear LED (`white:flash`), works from Plasma quick settings |
-| Deep sleep / power | Working | `mem` (`deep`) suspend tested via `rtcwake`; DDR scales down to 547 MHz after disabling unused `crypto@1dfa000` |
-| USB RNDIS / SSH | Partial | Works (`172.16.42.1/24`) when booted with cable attached; cold boot without cable hits `dwc3-qcom` soft-reset `-ETIMEDOUT` (charging and fastboot unaffected, Wi-Fi SSH works fine) |
+| Deep sleep / power | Working | `mem` (`deep`) suspend tested via `rtcwake`; DDR scales down to 547 MHz at idle (including cable-less cold boot) |
+| USB RNDIS / SSH | Working | `172.16.42.1/24` on the bottom USB-C port, works on cold boot without cable and hot-plug (`qcom,select-utmi-as-pipe-clk`) |
 | Cameras | Partial | Rear ultrawide (`ov13b10`) and macro (`ov8856`) capture via `qcom-camss` + `libcamera`, ISP/AWB tuning still rough |
 | Built-in mic / 3.5 mm | Not working | `WCD9385` stays `UNATTACHED` on both SoundWire buses (`swr1`/`swr2`) even with verified rails (`S6G=1.856V`, `L15B=1.8V`, `BOB1=3.32V`), `gpio108` reset, and exact 9.600 MHz clocks. Bluetooth headset / USB-C mic works as a workaround |
 | Vibration | Not working | Uses external `awinic,haptic_hv` on I2C `0x5a`, no mainline driver yet |
@@ -47,7 +47,7 @@ Tested on ROG Phone 7 (`AI2205`, WW, ER board revision).
 ## Notes & workarounds
 
 - **ARM64 bootloader shim (`boot/shim/`):** ASUS ABL expects header v4 in `boot_a` and ignores appended DTBs or ramdisks. To avoid modifying `vendor_boot_a`/`init_boot_a`, the shim is packed as the kernel payload together with `sm8550-asus-ai2205.dtb`, Linux `Image`, and the zstd `initramfs` in a 72 MiB layout. At early boot it copies the real memory map from ABL's FDT into the mainline DTB, sets `linux,initrd-start`/`end`, and jumps to the kernel.
-- **DDR frequency scaling:** `crypto@1dfa000` (`qce`) had no driver loaded and kept `sync_state()` stuck on `qnoc-sm8550` interconnects, pinning DDR at 2736 MHz. Disabling it in the DTS allows DDR to drop down to 547 MHz at idle.
+- **DDR frequency scaling & cable-less USB:** two issues previously blocked `sync_state()` on `qnoc-sm8550` interconnects and pinned DDR at 2736 MHz: unused `crypto@1dfa000` (`qce`) without a loaded driver, and `usb@a600000` hitting `dwc3-qcom` soft-reset `-ETIMEDOUT` on cable-less cold boot without `qcom,select-utmi-as-pipe-clk`. Disabling `crypto@1dfa000` and setting `qcom,select-utmi-as-pipe-clk` in the DTS lets `sync_state()` complete, DDR drop to 547 MHz, and USB RNDIS hot-plug work cleanly.
 - **Sensors boot race:** upstream `hexagonrpcd-adsp-*.service` units ship with `ConditionPathExists=/dev/fastrpc-adsp`, which fails if systemd checks before ADSP exposes the device node. The drop-ins in `configs/systemd/` clear `ConditionPathExists=` and wait via `rog7-wait-fastrpc.sh`.
 - **A/B slot retry counter (`qbootctl`):** Qualcomm ABL decrements `boot_a`'s `tries` counter on every reboot until `successful=1` is set in GPT; without it the slot stops booting after a few reboots. `qbootctl-mark-successful.service` runs `qbootctl -m` once on boot so normal reboots keep working indefinitely.
 - **ModemManager suspend & MTU:** `10-rog7-mm-suspend.conf` passes `--test-quick-suspend-resume` to avoid an assertion crash on suspend with `qmapmux`, and setting cellular `gsm.mtu=1496` + `ipv6.method=disabled` stops NetworkManager's 30s MTU warning loop.
@@ -64,8 +64,9 @@ configs/
   audio/                    ALSA UCM2 (CS35L45), WirePlumber HiFi rule, AudioReach topology
   networkmanager/           Wi-Fi scan MAC randomization config
   plasma/                   kwinrc, powerdevilrc (3m battery sleep), kscreenlockerrc
+  ssh/                      key-only sshd hardening drop-in (10-rog7-security.conf)
   sysctl/                   zram / VM responsiveness tuning (99-rog7-performance.conf)
-  systemd/                  deep sleep, qbootctl-mark-successful, ModemManager suspend, MGLRU/GPU tmpfiles, hexagonrpcd/sensor drop-ins, ro-modem-pr
+  systemd/                  deep sleep, journald 100M cap, resolved DNS/LLMNR, qbootctl-mark-successful, ModemManager suspend, MGLRU/GPU tmpfiles, hexagonrpcd/sensor drop-ins, ro-modem-pr
   udev/                     camera permissions, SSC sensor mount matrix, rmtfs EFS symlinks
 scripts/
   build-all.sh              rootless (userns) Arch ARM + Plasma Mobile rootfs builder
@@ -121,7 +122,7 @@ fastboot flash boot_a rog7-boot-a-shim.img
 fastboot reboot
 ```
 
-USB SSH (when booted with cable plugged into the bottom USB-C port):
+USB SSH (bottom USB-C port, hot-plug supported):
 
 ```bash
 sudo ip addr replace 172.16.42.2/24 dev <usb-iface>

@@ -85,6 +85,7 @@ PKGS=(
   bluez-utils
   wpa_supplicant
   iw
+  wireless-regdb
   openssh
 
   # Mobile hardware & system utilities
@@ -251,6 +252,12 @@ if [ -f /tmp/rog7-assets/authorized_keys ]; then
   chmod 700 /root/.ssh "/home/${ROG7_USER}/.ssh"
   chmod 600 /root/.ssh/authorized_keys "/home/${ROG7_USER}/.ssh/authorized_keys"
   chown -R "${ROG7_USER}:${ROG7_USER}" "/home/${ROG7_USER}/.ssh"
+  mkdir -p /etc/ssh/sshd_config.d
+  cat << 'EOF' > /etc/ssh/sshd_config.d/10-rog7-security.conf
+PermitRootLogin prohibit-password
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+EOF
 fi
 sed -i 's/^#PermitRootLogin.*/PermitRootLogin prohibit-password/' /etc/ssh/sshd_config
 
