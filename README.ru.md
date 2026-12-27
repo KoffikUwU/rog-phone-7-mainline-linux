@@ -49,6 +49,9 @@
 - **ARM64-шим (`boot/shim/`):** загрузчик ASUS (`ABL`) требует header v4 в `boot_a` и игнорирует стандартно приклеенный DTB/ramdisk. Чтобы не трогать `vendor_boot_a` и `init_boot_a`, шим упакован как ядро вместе с `sm8550-asus-ai2205.dtb`, Linux `Image` и zstd `initramfs` в единый образ 72 МиБ. При старте он копирует карту памяти из FDT загрузчика в наш DTB, прописывает `linux,initrd-start`/`end` и передаёт управление ядру.
 - **Частоты DDR:** неиспользуемый узел `crypto@1dfa000` (`qce`) без драйвера держал `sync_state()` на интерконнекте `qnoc-sm8550`, из-за чего память всегда висела на 2736 МГц. Отключение его в DTS позволило DDR спокойно сбрасываться до 547 МГц в простое.
 - **Гонка старта датчиков:** в штатных юнитах `hexagonrpcd-adsp-*.service` стоит `ConditionPathExists=/dev/fastrpc-adsp` — если systemd проверял его чуть раньше появления узла ADSP, сервис просто пропускался. Drop-in в `configs/systemd/` сбрасывает это условие и ждёт узел через `rog7-wait-fastrpc.sh`.
+- **Счётчик попыток A/B слота (`qbootctl`):** загрузчик Qualcomm ABL уменьшает `tries` у `boot_a` на каждом ребуте, пока в GPT не стоит `successful=1` — без этого после пары перезагрузок слот перестаёт грузиться. Сервис `qbootctl-mark-successful.service` запускает `qbootctl -m` при старте, после чего обычные ребуты работают без ПК.
+- **Сон ModemManager и MTU:** `10-rog7-mm-suspend.conf` запускает `ModemManager --test-quick-suspend-resume` (убирает `SIGABRT` при уходе в сон с `qmapmux`), а `gsm.mtu=1496` + `ipv6.method=disabled` на сотовом профиле убирают спам MTU каждые 30 секунд.
+- **Память и отзывчивость GPU:** `99-rog7-performance.conf` (`page-cluster=0`, `watermark_boost_factor=0`, `swappiness=100` под zram), `10-rog7-perf.conf` (MGLRU `min_ttl_ms=1000` и опрос Adreno 740 раз в 10 мс вместо 50 мс) и `systemd-oomd` убирают фризы на 8 ГБ ОЗУ.
 - **Монтирование модема:** `ro-modem-pr.service` монтирует `modem_a` строго read-only для `tqftpserv`, чтобы не писать в стоковые разделы.
 
 ## Структура
@@ -59,8 +62,10 @@ boot/
   shim/                     bare-metal ARM64 загрузчик (start.S, dtb_patch.c, linker.ld)
 configs/
   audio/                    ALSA UCM2 (CS35L45), правило WirePlumber HiFi, топология AudioReach
-  plasma/                   kwinrc, powerdevilrc (сон через 5 мин на батарее), kscreenlockerrc
-  systemd/                  deep sleep, DNSSEC=no, drop-in для hexagonrpcd/датчиков, ro-modem-pr
+  networkmanager/           настройка Wi-Fi (без рандомизации MAC при скане)
+  plasma/                   kwinrc, powerdevilrc (сон через 3 мин на батарее), kscreenlockerrc
+  sysctl/                   тюнинг VM / zram (99-rog7-performance.conf)
+  systemd/                  deep sleep, qbootctl-mark-successful, фикс сна ModemManager, MGLRU/GPU tmpfiles, drop-in для hexagonrpcd/датчиков, ro-modem-pr
   udev/                     права на камеры, матрица осей датчиков, симлинки EFS для rmtfs
 scripts/
   build-all.sh              сборка rootfs Arch ARM + Plasma Mobile без root (userns)

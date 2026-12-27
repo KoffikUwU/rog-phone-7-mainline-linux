@@ -49,6 +49,9 @@ Tested on ROG Phone 7 (`AI2205`, WW, ER board revision).
 - **ARM64 bootloader shim (`boot/shim/`):** ASUS ABL expects header v4 in `boot_a` and ignores appended DTBs or ramdisks. To avoid modifying `vendor_boot_a`/`init_boot_a`, the shim is packed as the kernel payload together with `sm8550-asus-ai2205.dtb`, Linux `Image`, and the zstd `initramfs` in a 72 MiB layout. At early boot it copies the real memory map from ABL's FDT into the mainline DTB, sets `linux,initrd-start`/`end`, and jumps to the kernel.
 - **DDR frequency scaling:** `crypto@1dfa000` (`qce`) had no driver loaded and kept `sync_state()` stuck on `qnoc-sm8550` interconnects, pinning DDR at 2736 MHz. Disabling it in the DTS allows DDR to drop down to 547 MHz at idle.
 - **Sensors boot race:** upstream `hexagonrpcd-adsp-*.service` units ship with `ConditionPathExists=/dev/fastrpc-adsp`, which fails if systemd checks before ADSP exposes the device node. The drop-ins in `configs/systemd/` clear `ConditionPathExists=` and wait via `rog7-wait-fastrpc.sh`.
+- **A/B slot retry counter (`qbootctl`):** Qualcomm ABL decrements `boot_a`'s `tries` counter on every reboot until `successful=1` is set in GPT; without it the slot stops booting after a few reboots. `qbootctl-mark-successful.service` runs `qbootctl -m` once on boot so normal reboots keep working indefinitely.
+- **ModemManager suspend & MTU:** `10-rog7-mm-suspend.conf` passes `--test-quick-suspend-resume` to avoid an assertion crash on suspend with `qmapmux`, and setting cellular `gsm.mtu=1496` + `ipv6.method=disabled` stops NetworkManager's 30s MTU warning loop.
+- **Memory & GPU responsiveness:** `99-rog7-performance.conf` (`page-cluster=0`, `watermark_boost_factor=0`, `swappiness=100` for zram), `10-rog7-perf.conf` (MGLRU `min_ttl_ms=1000` + Adreno 740 `polling_interval=10ms`), and `systemd-oomd` keep UI/games responsive on 8 GB RAM.
 - **Modem read-only mount:** `ro-modem-pr.service` mounts `modem_a` strictly read-only so `tqftpserv` can read carrier configs without touching stock partitions.
 
 ## Layout
@@ -59,8 +62,10 @@ boot/
   shim/                     bare-metal ARM64 FDT/initrd loader (start.S, dtb_patch.c, linker.ld)
 configs/
   audio/                    ALSA UCM2 (CS35L45), WirePlumber HiFi rule, AudioReach topology
-  plasma/                   kwinrc, powerdevilrc (5m battery sleep), kscreenlockerrc
-  systemd/                  deep sleep, DNSSEC=no, hexagonrpcd/sensor drop-ins, ro-modem-pr
+  networkmanager/           Wi-Fi scan MAC randomization config
+  plasma/                   kwinrc, powerdevilrc (3m battery sleep), kscreenlockerrc
+  sysctl/                   zram / VM responsiveness tuning (99-rog7-performance.conf)
+  systemd/                  deep sleep, qbootctl-mark-successful, ModemManager suspend, MGLRU/GPU tmpfiles, hexagonrpcd/sensor drop-ins, ro-modem-pr
   udev/                     camera permissions, SSC sensor mount matrix, rmtfs EFS symlinks
 scripts/
   build-all.sh              rootless (userns) Arch ARM + Plasma Mobile rootfs builder
