@@ -52,7 +52,7 @@ Tested on ROG Phone 7 (`AI2205`, WW, ER board revision).
 - **A/B slot retry counter (`qbootctl`):** Qualcomm ABL decrements `boot_a`'s `tries` counter on every reboot until `successful=1` is set in GPT; without it the slot stops booting after a few reboots. `qbootctl-mark-successful.service` runs `qbootctl -m` once on boot so normal reboots keep working indefinitely.
 - **ModemManager suspend & MTU:** `10-rog7-mm-suspend.conf` passes `--test-no-suspend-resume` to avoid an upstream `mm_iface_modem_count_bearers` assertion crash (`SIGABRT`) on suspend with `qmapmux`, and setting cellular `gsm.mtu=1496` + `ipv6.method=disabled` stops NetworkManager's 30s MTU warning loop.
 - **Screen-off idle vs auto-suspend loop:** `qcom-ipcc` / `qcom_glink_smem` registers `IRQF_NO_SUSPEND`, so periodic `mpss` (`IPCRTR`) QMI indications and `lpass` (`PMIC_RTR_ADSP_APPS`) battery updates wake the SoC out of `deep` sleep after 5–45 seconds, causing KWin to turn the screen on and NetworkManager to reconnect Wi-Fi/LTE in a loop. `powerdevilrc` therefore disables automatic suspend (`AutoSuspendAction=0`) and relies on fast display-off + CPU `silver-rail-power-collapse` + 547 MHz DDR idle, keeping Wi-Fi/LTE/VPN continuously connected.
-- **Memory & GPU responsiveness:** `99-rog7-performance.conf` (`page-cluster=0`, `watermark_boost_factor=0`, `swappiness=100` for zram), `10-rog7-perf.conf` (MGLRU `min_ttl_ms=1000` + Adreno 740 `polling_interval=10ms`), and `systemd-oomd` keep UI/games responsive on 8 GB RAM.
+- **Memory, UFS 4.0 & GPU responsiveness:** `99-rog7-performance.conf` (`page-cluster=0`, `watermark_boost_factor=0`, `swappiness=100` for `lz4` zram), `10-rog7-perf.conf` (THP `madvise`, MGLRU `min_ttl_ms=1000`, Adreno 740 `polling_interval=10ms`, UFS `polling_interval=20ms`), `60-rog7-ufs-perf.rules` (`none` scheduler, `read_ahead_kb=128`, `rq_affinity=2`), `MESA_SHADER_CACHE_MAX_SIZE=2G`, and `systemd-oomd` keep UI/games responsive on 8 GB RAM.
 - **Modem read-only mount:** `ro-modem-pr.service` mounts `modem_a` strictly read-only so `tqftpserv` can read carrier configs without touching stock partitions.
 
 ## Layout
@@ -68,7 +68,7 @@ configs/
   ssh/                      key-only sshd hardening drop-in (10-rog7-security.conf)
   sysctl/                   zram / VM responsiveness tuning (99-rog7-performance.conf)
   systemd/                  deep sleep, journald 100M cap, resolved DNS/LLMNR, qbootctl-mark-successful, ModemManager suspend, MGLRU/GPU tmpfiles, hexagonrpcd/sensor drop-ins, ro-modem-pr
-  udev/                     camera permissions, SSC sensor mount matrix, rmtfs EFS symlinks
+  udev/                     UFS 4.0 I/O tuning, camera permissions, SSC sensor mount matrix, rmtfs EFS symlinks
 scripts/
   build-all.sh              rootless (userns) Arch ARM + Plasma Mobile rootfs builder
   chroot-setup.sh           in-chroot setup (configurable via ROG7_USER / ROG7_PASS / ROG7_TZ)

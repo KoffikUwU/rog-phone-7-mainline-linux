@@ -294,8 +294,10 @@ EOF
 cat << 'EOF' > /etc/systemd/zram-generator.conf
 [zram0]
 zram-size = min(ram / 2, 4096)
-compression-algorithm = zstd
+compression-algorithm = lz4
 EOF
+
+grep -q '^MESA_SHADER_CACHE_MAX_SIZE=' /etc/environment 2>/dev/null || echo 'MESA_SHADER_CACHE_MAX_SIZE=2G' >> /etc/environment
 
 mkdir -p /etc/NetworkManager/conf.d
 cat << 'EOF' > /etc/NetworkManager/conf.d/10-usb0-unmanaged.conf

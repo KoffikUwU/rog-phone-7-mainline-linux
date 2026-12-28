@@ -52,7 +52,7 @@
 - **Счётчик попыток A/B слота (`qbootctl`):** загрузчик Qualcomm ABL уменьшает `tries` у `boot_a` на каждом ребуте, пока в GPT не стоит `successful=1` — без этого после пары перезагрузок слот перестаёт грузиться. Сервис `qbootctl-mark-successful.service` запускает `qbootctl -m` при старте, после чего обычные ребуты работают без ПК.
 - **Сон ModemManager и MTU:** `10-rog7-mm-suspend.conf` запускает `ModemManager --test-no-suspend-resume` (убирает краш `SIGABRT` в `mm_iface_modem_count_bearers` при уходе в сон с `qmapmux`), а `gsm.mtu=1496` + `ipv6.method=disabled` на сотовом профиле убирают спам MTU каждые 30 секунд.
 - **Простой с выключенным экраном вместо цикла автосна:** `qcom-ipcc` / `qcom_glink_smem` вешают IRQ с `IRQF_NO_SUSPEND`, из-за чего периодические пакеты модема (`mpss`/`IPCRTR`) и батареи ADSP (`lpass`/`PMIC_RTR_ADSP_APPS`) будят SoC из `deep`-сна через 5–45 секунд, зажигая экран и заставляя NetworkManager переподключать Wi-Fi/LTE по кругу. Поэтому в `powerdevilrc` автосон отключён (`AutoSuspendAction=0`), а телефон экономит заряд за счёт быстрого гашения экрана, аппаратного `silver-rail-power-collapse` на ядрах и 547 МГц DDR — при этом Wi-Fi, LTE и VPN не рвутся.
-- **Память и отзывчивость GPU:** `99-rog7-performance.conf` (`page-cluster=0`, `watermark_boost_factor=0`, `swappiness=100` под zram), `10-rog7-perf.conf` (MGLRU `min_ttl_ms=1000` и опрос Adreno 740 раз в 10 мс вместо 50 мс) и `systemd-oomd` убирают фризы на 8 ГБ ОЗУ.
+- **Память, UFS 4.0 и отзывчивость GPU:** `99-rog7-performance.conf` (`page-cluster=0`, `watermark_boost_factor=0`, `swappiness=100` под `lz4` zram), `10-rog7-perf.conf` (THP `madvise`, MGLRU `min_ttl_ms=1000`, опрос Adreno 740 раз в 10 мс и UFS раз в 20 мс), `60-rog7-ufs-perf.rules` (планировщик `none`, `read_ahead_kb=128`, `rq_affinity=2`), `MESA_SHADER_CACHE_MAX_SIZE=2G` и `systemd-oomd` убирают фризы на 8 ГБ ОЗУ.
 - **Монтирование модема:** `ro-modem-pr.service` монтирует `modem_a` строго read-only для `tqftpserv`, чтобы не писать в стоковые разделы.
 
 ## Структура
@@ -68,7 +68,7 @@ configs/
   ssh/                      запрет пароля в sshd (10-rog7-security.conf)
   sysctl/                   тюнинг VM / zram (99-rog7-performance.conf)
   systemd/                  deep sleep, лимит journald 100M, DNS/LLMNR, qbootctl-mark-successful, фикс сна ModemManager, MGLRU/GPU tmpfiles, drop-in для hexagonrpcd/датчиков, ro-modem-pr
-  udev/                     права на камеры, матрица осей датчиков, симлинки EFS для rmtfs
+  udev/                     тюнинг UFS 4.0 I/O, права на камеры, матрица осей датчиков, симлинки EFS для rmtfs
 scripts/
   build-all.sh              сборка rootfs Arch ARM + Plasma Mobile без root (userns)
   chroot-setup.sh           настройка внутри chroot (переменные ROG7_USER / ROG7_PASS / ROG7_TZ)
