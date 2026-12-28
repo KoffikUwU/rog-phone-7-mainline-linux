@@ -50,7 +50,8 @@ Tested on ROG Phone 7 (`AI2205`, WW, ER board revision).
 - **DDR frequency scaling & cable-less USB:** two issues previously blocked `sync_state()` on `qnoc-sm8550` interconnects and pinned DDR at 2736 MHz: unused `crypto@1dfa000` (`qce`) without a loaded driver, and `usb@a600000` hitting `dwc3-qcom` soft-reset `-ETIMEDOUT` on cable-less cold boot without `qcom,select-utmi-as-pipe-clk`. Disabling `crypto@1dfa000` and setting `qcom,select-utmi-as-pipe-clk` in the DTS lets `sync_state()` complete, DDR drop to 547 MHz, and USB RNDIS hot-plug work cleanly.
 - **Sensors boot race:** upstream `hexagonrpcd-adsp-*.service` units ship with `ConditionPathExists=/dev/fastrpc-adsp`, which fails if systemd checks before ADSP exposes the device node. The drop-ins in `configs/systemd/` clear `ConditionPathExists=` and wait via `rog7-wait-fastrpc.sh`.
 - **A/B slot retry counter (`qbootctl`):** Qualcomm ABL decrements `boot_a`'s `tries` counter on every reboot until `successful=1` is set in GPT; without it the slot stops booting after a few reboots. `qbootctl-mark-successful.service` runs `qbootctl -m` once on boot so normal reboots keep working indefinitely.
-- **ModemManager suspend & MTU:** `10-rog7-mm-suspend.conf` passes `--test-quick-suspend-resume` to avoid an assertion crash on suspend with `qmapmux`, and setting cellular `gsm.mtu=1496` + `ipv6.method=disabled` stops NetworkManager's 30s MTU warning loop.
+- **ModemManager suspend & MTU:** `10-rog7-mm-suspend.conf` passes `--test-no-suspend-resume` to avoid an upstream `mm_iface_modem_count_bearers` assertion crash (`SIGABRT`) on suspend with `qmapmux`, and setting cellular `gsm.mtu=1496` + `ipv6.method=disabled` stops NetworkManager's 30s MTU warning loop.
+- **Screen-off idle vs auto-suspend loop:** `qcom-ipcc` / `qcom_glink_smem` registers `IRQF_NO_SUSPEND`, so periodic `mpss` (`IPCRTR`) QMI indications and `lpass` (`PMIC_RTR_ADSP_APPS`) battery updates wake the SoC out of `deep` sleep after 5–45 seconds, causing KWin to turn the screen on and NetworkManager to reconnect Wi-Fi/LTE in a loop. `powerdevilrc` therefore disables automatic suspend (`AutoSuspendAction=0`) and relies on fast display-off + CPU `silver-rail-power-collapse` + 547 MHz DDR idle, keeping Wi-Fi/LTE/VPN continuously connected.
 - **Memory & GPU responsiveness:** `99-rog7-performance.conf` (`page-cluster=0`, `watermark_boost_factor=0`, `swappiness=100` for zram), `10-rog7-perf.conf` (MGLRU `min_ttl_ms=1000` + Adreno 740 `polling_interval=10ms`), and `systemd-oomd` keep UI/games responsive on 8 GB RAM.
 - **Modem read-only mount:** `ro-modem-pr.service` mounts `modem_a` strictly read-only so `tqftpserv` can read carrier configs without touching stock partitions.
 
@@ -63,7 +64,7 @@ boot/
 configs/
   audio/                    ALSA UCM2 (CS35L45), WirePlumber HiFi rule, AudioReach topology
   networkmanager/           Wi-Fi scan MAC randomization config
-  plasma/                   kwinrc, powerdevilrc (3m battery sleep), kscreenlockerrc
+  plasma/                   kwinrc, powerdevilrc (screen-off idle, no suspend loop), kscreenlockerrc, networkmanagement.notifyrc
   ssh/                      key-only sshd hardening drop-in (10-rog7-security.conf)
   sysctl/                   zram / VM responsiveness tuning (99-rog7-performance.conf)
   systemd/                  deep sleep, journald 100M cap, resolved DNS/LLMNR, qbootctl-mark-successful, ModemManager suspend, MGLRU/GPU tmpfiles, hexagonrpcd/sensor drop-ins, ro-modem-pr

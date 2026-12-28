@@ -50,7 +50,8 @@
 - **Частоты DDR и USB без кабеля:** раньше две вещи держали `sync_state()` на интерконнектах `qnoc-sm8550` и лочили память на 2736 МГц — неиспользуемый `crypto@1dfa000` (`qce`) без драйвера и таймаут софт-ресета `usb@a600000` (`-ETIMEDOUT`) при старте без кабеля из-за отсутствия `qcom,select-utmi-as-pipe-clk`. После отключения `crypto@1dfa000` и добавления `qcom,select-utmi-as-pipe-clk` в DTS `sync_state()` завершается, DDR спокойно сбрасывается до 547 МГц, а USB RNDIS подхватывается на горячую.
 - **Гонка старта датчиков:** в штатных юнитах `hexagonrpcd-adsp-*.service` стоит `ConditionPathExists=/dev/fastrpc-adsp` — если systemd проверял его чуть раньше появления узла ADSP, сервис просто пропускался. Drop-in в `configs/systemd/` сбрасывает это условие и ждёт узел через `rog7-wait-fastrpc.sh`.
 - **Счётчик попыток A/B слота (`qbootctl`):** загрузчик Qualcomm ABL уменьшает `tries` у `boot_a` на каждом ребуте, пока в GPT не стоит `successful=1` — без этого после пары перезагрузок слот перестаёт грузиться. Сервис `qbootctl-mark-successful.service` запускает `qbootctl -m` при старте, после чего обычные ребуты работают без ПК.
-- **Сон ModemManager и MTU:** `10-rog7-mm-suspend.conf` запускает `ModemManager --test-quick-suspend-resume` (убирает `SIGABRT` при уходе в сон с `qmapmux`), а `gsm.mtu=1496` + `ipv6.method=disabled` на сотовом профиле убирают спам MTU каждые 30 секунд.
+- **Сон ModemManager и MTU:** `10-rog7-mm-suspend.conf` запускает `ModemManager --test-no-suspend-resume` (убирает краш `SIGABRT` в `mm_iface_modem_count_bearers` при уходе в сон с `qmapmux`), а `gsm.mtu=1496` + `ipv6.method=disabled` на сотовом профиле убирают спам MTU каждые 30 секунд.
+- **Простой с выключенным экраном вместо цикла автосна:** `qcom-ipcc` / `qcom_glink_smem` вешают IRQ с `IRQF_NO_SUSPEND`, из-за чего периодические пакеты модема (`mpss`/`IPCRTR`) и батареи ADSP (`lpass`/`PMIC_RTR_ADSP_APPS`) будят SoC из `deep`-сна через 5–45 секунд, зажигая экран и заставляя NetworkManager переподключать Wi-Fi/LTE по кругу. Поэтому в `powerdevilrc` автосон отключён (`AutoSuspendAction=0`), а телефон экономит заряд за счёт быстрого гашения экрана, аппаратного `silver-rail-power-collapse` на ядрах и 547 МГц DDR — при этом Wi-Fi, LTE и VPN не рвутся.
 - **Память и отзывчивость GPU:** `99-rog7-performance.conf` (`page-cluster=0`, `watermark_boost_factor=0`, `swappiness=100` под zram), `10-rog7-perf.conf` (MGLRU `min_ttl_ms=1000` и опрос Adreno 740 раз в 10 мс вместо 50 мс) и `systemd-oomd` убирают фризы на 8 ГБ ОЗУ.
 - **Монтирование модема:** `ro-modem-pr.service` монтирует `modem_a` строго read-only для `tqftpserv`, чтобы не писать в стоковые разделы.
 
@@ -63,7 +64,7 @@ boot/
 configs/
   audio/                    ALSA UCM2 (CS35L45), правило WirePlumber HiFi, топология AudioReach
   networkmanager/           настройка Wi-Fi (без рандомизации MAC при скане)
-  plasma/                   kwinrc, powerdevilrc (сон через 3 мин на батарее), kscreenlockerrc
+  plasma/                   kwinrc, powerdevilrc (гашение экрана без цикла автосна), kscreenlockerrc, networkmanagement.notifyrc
   ssh/                      запрет пароля в sshd (10-rog7-security.conf)
   sysctl/                   тюнинг VM / zram (99-rog7-performance.conf)
   systemd/                  deep sleep, лимит journald 100M, DNS/LLMNR, qbootctl-mark-successful, фикс сна ModemManager, MGLRU/GPU tmpfiles, drop-in для hexagonrpcd/датчиков, ro-modem-pr
