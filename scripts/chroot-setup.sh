@@ -61,6 +61,8 @@ PKGS=(
   kweather
   krecorder
   discover
+  gnome-calls
+  chatty
   noto-fonts
   ttf-dejavu
 
