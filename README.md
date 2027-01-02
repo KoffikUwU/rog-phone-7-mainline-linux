@@ -36,7 +36,7 @@ Tested on ROG Phone 7 (`AI2205`, WW, ER board revision).
 | 4G LTE / SMS | Working | `ModemManager` + IPA v5.5 (`rmnet_ipa0` / `qmapmux0.0`) + `qrtr`, `pd-mapper`, `rmtfs`, `tqftpserv`; SMS works on 3G/4G via `chatty` |
 | Cellular calls | Partial | Incoming/outgoing call signaling works on 2G/3G via `gnome-calls` (LTE CSFB depends on carrier, no VoLTE); no cellular voice audio yet because mainline Linux lacks SM8550 AudioReach voice call routing |
 | Speakers | Working | Dual Cirrus Logic `CS35L45` over `SENARY_MI2S_RX` + AudioReach + ALSA UCM2 + PipeWire |
-| Battery / charging | Working | `qcom-battmgr` (percentage, charging state, voltage/current/temp) |
+| Battery / charging | Working | `qcom-battmgr` (percentage, charging state, voltage/current/temp) + offline charger mode when powered off and plugged into wall power (`androidboot.mode=charger` -> `rog7-charger.target`) |
 | Sensors / rotation | Working | `hexagonrpcd` (`rootpd` + `sensorspd`) + `iio-sensor-proxy`, mount matrix calibrated |
 | Flashlight | Working | Rear LED (`white:flash`), works from Plasma quick settings |
 | Deep sleep / power | Working | `mem` (`deep`) suspend tested via `rtcwake`; DDR scales down to 547 MHz at idle (including cable-less cold boot) |
@@ -47,12 +47,12 @@ Tested on ROG Phone 7 (`AI2205`, WW, ER board revision).
 
 ## Notes & workarounds
 
-- **ARM64 bootloader shim (`boot/shim/`):** ASUS ABL expects header v4 in `boot_a` and ignores appended DTBs or ramdisks. To avoid modifying `vendor_boot_a`/`init_boot_a`, the shim is packed as the kernel payload together with `sm8550-asus-ai2205.dtb`, Linux `Image`, and the zstd `initramfs` in a 72 MiB layout. At early boot it copies the real memory map from ABL's FDT into the mainline DTB, sets `linux,initrd-start`/`end`, and jumps to the kernel.
+- **ARM64 bootloader shim (`boot/shim/`):** ASUS ABL expects header v4 in `boot_a` and ignores appended DTBs or ramdisks. To avoid modifying `vendor_boot_a`/`init_boot_a`, the shim is packed as the kernel payload together with `sm8550-asus-ai2205.dtb`, Linux `Image`, and the zstd `initramfs` in a 72 MiB layout. At early boot it copies the real memory map from ABL's FDT into the mainline DTB, sets `linux,initrd-start`/`end`, detects `androidboot.mode=charger` in ABL's `bootargs` or `#BOOTCONFIG` trailer (booting `rog7-charger.target` for screen-off offline charging), and jumps to the kernel.
 - **DDR frequency scaling & cable-less USB:** two issues previously blocked `sync_state()` on `qnoc-sm8550` interconnects and pinned DDR at 2736 MHz: unused `crypto@1dfa000` (`qce`) without a loaded driver, and `usb@a600000` hitting `dwc3-qcom` soft-reset `-ETIMEDOUT` on cable-less cold boot without `qcom,select-utmi-as-pipe-clk`. Disabling `crypto@1dfa000` and setting `qcom,select-utmi-as-pipe-clk` in the DTS lets `sync_state()` complete, DDR drop to 547 MHz, and USB RNDIS hot-plug work cleanly.
 - **Sensors boot race:** upstream `hexagonrpcd-adsp-*.service` units ship with `ConditionPathExists=/dev/fastrpc-adsp`, which fails if systemd checks before ADSP exposes the device node. The drop-ins in `configs/systemd/` clear `ConditionPathExists=` and wait via `rog7-wait-fastrpc.sh`.
 - **A/B slot retry counter (`qbootctl`):** Qualcomm ABL decrements `boot_a`'s `tries` counter on every reboot until `successful=1` is set in GPT; without it the slot stops booting after a few reboots. `qbootctl-mark-successful.service` runs `qbootctl -m` once on boot so normal reboots keep working indefinitely.
 - **ModemManager suspend, MTU & calls/SMS:** `10-rog7-mm-suspend.conf` passes `--test-no-suspend-resume` with `Restart=always` to avoid an upstream `mm_iface_modem_count_bearers` assertion crash (`SIGABRT`) on suspend with `qmapmux`, and setting cellular `gsm.mtu=1496` + `ipv6.method=disabled` stops NetworkManager's 30s MTU warning loop. `rog7-calls-daemon.service` and `rog7-chatty-daemon.service` keep `gnome-calls` and `chatty` running in the background for incoming calls and SMS. If carrier LTE CSFB does not drop back for incoming calls, lock to 3G with `mmcli -m 0 --set-allowed-modes="2g|3g" --set-preferred-mode="3g"` (switch back to LTE with `"2g|3g|4g"`).
-- **Screen-off idle vs auto-suspend loop:** `qcom-ipcc` / `qcom_glink_smem` registers `IRQF_NO_SUSPEND`, so periodic `mpss` (`IPCRTR`) QMI indications and `lpass` (`PMIC_RTR_ADSP_APPS`) battery updates wake the SoC out of `deep` sleep after 5–45 seconds, causing KWin to turn the screen on and NetworkManager to reconnect Wi-Fi/LTE in a loop. `powerdevilrc` therefore disables automatic suspend (`AutoSuspendAction=0`) and relies on fast display-off + CPU `silver-rail-power-collapse` + 547 MHz DDR idle, keeping Wi-Fi/LTE/VPN continuously connected.
+- **Battery life & screen-off power:** `powerdevilrc` disables automatic suspend (`AutoSuspendAction=0` to avoid `qcom-ipcc` / `mpss` / `lpass` 5–45s wake loops) and dims/turns off the screen quickly on battery (`35s`/`60s`), `10-rog7-powerdevil-no-ddcutil.conf` disables slow I2C DDC probing so PowerDevil registers immediately (fixing the missing brightness slider race), `rog7-screen-power.service` caps CPU frequencies while the display is off and restores full clocks immediately on Power press, `10-rog7-perf.conf` enables PCIe ASPM `powersupersave` and `schedutil` rate-limiting (`10ms`/`5ms`), and `99-rog7-performance.conf` extends dirty writeback (`15s`, `laptop_mode=5`) to keep UFS 4.0 in low-power sleep longer. Running the display at `90 Hz` instead of `144 Hz` cuts screen-on DDR bandwidth by ~38%.
 - **Memory, UFS 4.0 & GPU responsiveness:** `99-rog7-performance.conf` (`page-cluster=0`, `watermark_boost_factor=0`, `swappiness=100` for `lz4` zram), `10-rog7-perf.conf` (THP `madvise`, MGLRU `min_ttl_ms=1000`, Adreno 740 `polling_interval=10ms`, UFS `polling_interval=20ms`), `60-rog7-ufs-perf.rules` (`none` scheduler, `read_ahead_kb=128`, `rq_affinity=2`), `MESA_SHADER_CACHE_MAX_SIZE=2G`, and `systemd-oomd` keep UI/games responsive on 8 GB RAM.
 - **Modem read-only mount:** `ro-modem-pr.service` mounts `modem_a` strictly read-only so `tqftpserv` can read carrier configs without touching stock partitions.
 
@@ -68,7 +68,7 @@ configs/
   plasma/                   kwinrc, powerdevilrc (screen-off idle, no suspend loop), kscreenlockerrc, networkmanagement.notifyrc
   ssh/                      key-only sshd hardening drop-in (10-rog7-security.conf)
   sysctl/                   zram / VM responsiveness tuning (99-rog7-performance.conf)
-  systemd/                  deep sleep, journald 100M cap, resolved DNS/LLMNR, qbootctl-mark-successful, ModemManager drop-in, Calls/Chatty user daemons, MGLRU/GPU tmpfiles, hexagonrpcd/sensor drop-ins, ro-modem-pr
+  systemd/                  deep sleep, journald 100M cap, resolved DNS/LLMNR, qbootctl-mark-successful, ModemManager drop-in, Calls/Chatty user daemons, offline charger target, screen-off power service, PowerDevil no-ddcutil drop-in, MGLRU/GPU/ASPM tmpfiles, hexagonrpcd/sensor drop-ins, ro-modem-pr
   udev/                     UFS 4.0 I/O tuning, camera permissions, SSC sensor mount matrix, rmtfs EFS symlinks
 scripts/
   build-all.sh              rootless (userns) Arch ARM + Plasma Mobile rootfs builder
@@ -76,6 +76,8 @@ scripts/
   usb-rndis-gadget.sh       configfs USB RNDIS gadget (172.16.42.1/24)
   stream-userdata-usb.sh    compressed USB rootfs flasher (works around ABL sparse bug)
   10-rog7-wifi-reconnect.sh systemd-sleep hook to trigger Wi-Fi rescan on resume
+  rog7-charger-mode.py      offline charging handler (screen off, short Power shows %, hold Power reboots, unplug powers off)
+  rog7-screen-power.py      caps CPU max freq while screen is off, restores immediately on Power key
   rog7-wait-fastrpc.sh      waits for /dev/fastrpc-adsp
   rog7-wait-ssc.sh          waits for QRTR service 400
 ```

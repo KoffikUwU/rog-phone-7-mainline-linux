@@ -1,0 +1,12 @@
+[Unit]
+Description=ROG Phone 7 Screen-Off CPU Frequency Cap
+After=multi-user.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/rog7-screen-power.py
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

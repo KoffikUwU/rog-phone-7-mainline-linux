@@ -36,7 +36,7 @@
 | 4G LTE / SMS | Работает | `ModemManager` + IPA v5.5 (`rmnet_ipa0` / `qmapmux0.0`) + `qrtr`, `pd-mapper`, `rmtfs`, `tqftpserv`; SMS работают в 3G/4G через `chatty` |
 | Сотовые звонки | Частично | Входящие/исходящие вызовы проходят в 2G/3G через `gnome-calls` (в 4G зависит от CSFB у оператора, VoLTE нет); голоса в сотовом канале пока нет — в mainline Linux ещё не реализован AudioReach Voice для SM8550 |
 | Динамики | Работает | Два `CS35L45` по `SENARY_MI2S_RX` + AudioReach + ALSA UCM2 + PipeWire |
-| Батарея и зарядка | Работает | `qcom-battmgr` (процент, статус зарядки, ток/напряжение/температура) |
+| Батарея и зарядка | Работает | `qcom-battmgr` (процент, статус зарядки, ток/напряжение/температура) + офлайн-зарядка при выключенном телефоне от розетки (`androidboot.mode=charger` → `rog7-charger.target`) |
 | Датчики и поворот | Работает | `hexagonrpcd` (`rootpd` + `sensorspd`) + `iio-sensor-proxy`, оси откалиброваны |
 | Фонарик | Работает | Задний светодиод (`white:flash`), работает из шторки Plasma |
 | Глубокий сон | Работает | `mem` (`deep`) проверен через `rtcwake`; DDR сбрасывает частоту до 547 МГц в простое (в т.ч. при старте без кабеля) |
@@ -47,12 +47,12 @@
 
 ## Технические детали и грабли
 
-- **ARM64-шим (`boot/shim/`):** загрузчик ASUS (`ABL`) требует header v4 в `boot_a` и игнорирует стандартно приклеенный DTB/ramdisk. Чтобы не трогать `vendor_boot_a` и `init_boot_a`, шим упакован как ядро вместе с `sm8550-asus-ai2205.dtb`, Linux `Image` и zstd `initramfs` в единый образ 72 МиБ. При старте он копирует карту памяти из FDT загрузчика в наш DTB, прописывает `linux,initrd-start`/`end` и передаёт управление ядру.
+- **ARM64-шим (`boot/shim/`):** загрузчик ASUS (`ABL`) требует header v4 в `boot_a` и игнорирует стандартно приклеенный DTB/ramdisk. Чтобы не трогать `vendor_boot_a` и `init_boot_a`, шим упакован как ядро вместе с `sm8550-asus-ai2205.dtb`, Linux `Image` и zstd `initramfs` в единый образ 72 МиБ. При старте он копирует карту памяти из FDT загрузчика в наш DTB, прописывает `linux,initrd-start`/`end`, распознаёт `androidboot.mode=charger` из `bootargs` или `#BOOTCONFIG` (запуская тихую офлайн-зарядку `rog7-charger.target` с погашенным экраном) и передаёт управление ядру.
 - **Частоты DDR и USB без кабеля:** раньше две вещи держали `sync_state()` на интерконнектах `qnoc-sm8550` и лочили память на 2736 МГц — неиспользуемый `crypto@1dfa000` (`qce`) без драйвера и таймаут софт-ресета `usb@a600000` (`-ETIMEDOUT`) при старте без кабеля из-за отсутствия `qcom,select-utmi-as-pipe-clk`. После отключения `crypto@1dfa000` и добавления `qcom,select-utmi-as-pipe-clk` в DTS `sync_state()` завершается, DDR спокойно сбрасывается до 547 МГц, а USB RNDIS подхватывается на горячую.
 - **Гонка старта датчиков:** в штатных юнитах `hexagonrpcd-adsp-*.service` стоит `ConditionPathExists=/dev/fastrpc-adsp` — если systemd проверял его чуть раньше появления узла ADSP, сервис просто пропускался. Drop-in в `configs/systemd/` сбрасывает это условие и ждёт узел через `rog7-wait-fastrpc.sh`.
 - **Счётчик попыток A/B слота (`qbootctl`):** загрузчик Qualcomm ABL уменьшает `tries` у `boot_a` на каждом ребуте, пока в GPT не стоит `successful=1` — без этого после пары перезагрузок слот перестаёт грузиться. Сервис `qbootctl-mark-successful.service` запускает `qbootctl -m` при старте, после чего обычные ребуты работают без ПК.
 - **ModemManager, MTU, звонки и SMS:** `10-rog7-mm-suspend.conf` запускает `ModemManager --test-no-suspend-resume` с `Restart=always` (убирает краш `SIGABRT` в `mm_iface_modem_count_bearers` при уходе в сон с `qmapmux`), а `gsm.mtu=1496` + `ipv6.method=disabled` на сотовом профиле убирают спам MTU каждые 30 секунд. Юзер-сервисы `rog7-calls-daemon.service` и `rog7-chatty-daemon.service` держат `gnome-calls` и `chatty` в фоне для приёма звонков и SMS. Если у оператора в 4G не срабатывает CSFB на входящих звонках, модем можно перевести в 3G командой `mmcli -m 0 --set-allowed-modes="2g|3g" --set-preferred-mode="3g"` (вернуть 4G — `"2g|3g|4g"`).
-- **Простой с выключенным экраном вместо цикла автосна:** `qcom-ipcc` / `qcom_glink_smem` вешают IRQ с `IRQF_NO_SUSPEND`, из-за чего периодические пакеты модема (`mpss`/`IPCRTR`) и батареи ADSP (`lpass`/`PMIC_RTR_ADSP_APPS`) будят SoC из `deep`-сна через 5–45 секунд, зажигая экран и заставляя NetworkManager переподключать Wi-Fi/LTE по кругу. Поэтому в `powerdevilrc` автосон отключён (`AutoSuspendAction=0`), а телефон экономит заряд за счёт быстрого гашения экрана, аппаратного `silver-rail-power-collapse` на ядрах и 547 МГц DDR — при этом Wi-Fi, LTE и VPN не рвутся.
+- **Автономность и простой с выключенным экраном:** в `powerdevilrc` автосон отключён (`AutoSuspendAction=0`, чтобы `qcom-ipcc` / `mpss` / `lpass` не будили телефон каждые 5–45 сек) и сокращены таймауты гашения экрана от батареи (`35`/`60` сек); `10-rog7-powerdevil-no-ddcutil.conf` отключает лишний опрос I2C DDC при старте (убирает гонку с пропаданием ползунка яркости); `rog7-screen-power.service` ограничивает максимальные частоты CPU при выключенном экране и мгновенно возвращает их при нажатии Power; `10-rog7-perf.conf` включает PCIe ASPM `powersupersave` и `schedutil` rate-limit (`10`/`5` мс); `99-rog7-performance.conf` увеличивает интервал сброса кеша (`15` сек, `laptop_mode=5`), чтобы UFS 4.0 дольше спал. Переключение экрана на `90 Гц` вместо `144 Гц` дополнительно снижает полосу DDR при работе экрана на ~38%.
 - **Память, UFS 4.0 и отзывчивость GPU:** `99-rog7-performance.conf` (`page-cluster=0`, `watermark_boost_factor=0`, `swappiness=100` под `lz4` zram), `10-rog7-perf.conf` (THP `madvise`, MGLRU `min_ttl_ms=1000`, опрос Adreno 740 раз в 10 мс и UFS раз в 20 мс), `60-rog7-ufs-perf.rules` (планировщик `none`, `read_ahead_kb=128`, `rq_affinity=2`), `MESA_SHADER_CACHE_MAX_SIZE=2G` и `systemd-oomd` убирают фризы на 8 ГБ ОЗУ.
 - **Монтирование модема:** `ro-modem-pr.service` монтирует `modem_a` строго read-only для `tqftpserv`, чтобы не писать в стоковые разделы.
 
@@ -68,7 +68,7 @@ configs/
   plasma/                   kwinrc, powerdevilrc (гашение экрана без цикла автосна), kscreenlockerrc, networkmanagement.notifyrc
   ssh/                      запрет пароля в sshd (10-rog7-security.conf)
   sysctl/                   тюнинг VM / zram (99-rog7-performance.conf)
-  systemd/                  deep sleep, лимит journald 100M, DNS/LLMNR, qbootctl-mark-successful, drop-in ModemManager, фоновые юниты Calls/Chatty, MGLRU/GPU tmpfiles, drop-in для hexagonrpcd/датчиков, ro-modem-pr
+  systemd/                  deep sleep, лимит journald 100M, DNS/LLMNR, qbootctl-mark-successful, drop-in ModemManager, фоновые юниты Calls/Chatty, офлайн-зарядка, screen-off power сервис, PowerDevil no-ddcutil, MGLRU/GPU/ASPM tmpfiles, drop-in для hexagonrpcd/датчиков, ro-modem-pr
   udev/                     тюнинг UFS 4.0 I/O, права на камеры, матрица осей датчиков, симлинки EFS для rmtfs
 scripts/
   build-all.sh              сборка rootfs Arch ARM + Plasma Mobile без root (userns)
@@ -76,6 +76,8 @@ scripts/
   usb-rndis-gadget.sh       configfs USB RNDIS гаджет (172.16.42.1/24)
   stream-userdata-usb.sh    заливка rootfs по USB (обход сломанного sparse в ABL ASUS)
   10-rog7-wifi-reconnect.sh хук systemd-sleep для быстрого реконнекта Wi-Fi после сна
+  rog7-charger-mode.py      офлайн-зарядка (гасит экран, короткий Power — статус %, удержание — запуск ОС, снятие кабеля — выключение)
+  rog7-screen-power.py      ограничение частот CPU при выключенном экране и мгновенный возврат по кнопке Power
   rog7-wait-fastrpc.sh      ожидание /dev/fastrpc-adsp
   rog7-wait-ssc.sh          ожидание QRTR-сервиса 400
 ```

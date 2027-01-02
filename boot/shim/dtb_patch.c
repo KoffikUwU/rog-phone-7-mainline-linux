@@ -52,6 +52,46 @@ static int str_prefix(const char *s, const char *pfx) {
     return 1;
 }
 
+static int mem_eq(const uint8_t *a, const char *b, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        if (a[i] != (uint8_t)b[i]) return 0;
+    }
+    return 1;
+}
+
+/* Search buf[0..len) for androidboot.mode=charger or androidboot.mode = "charger" */
+static int contains_charger_mode(const uint8_t *buf, size_t len) {
+    const char *key = "androidboot.mode";
+    size_t klen = 16;
+    const char *val = "charger";
+    size_t vlen = 7;
+    if (!buf || len < klen + 1 + vlen) return 0;
+    for (size_t i = 0; i + klen + 1 + vlen <= len; i++) {
+        if (!mem_eq(buf + i, key, klen)) continue;
+        size_t j = i + klen;
+        while (j < len && (buf[j] == ' ' || buf[j] == '\t')) j++;
+        if (j >= len || buf[j] != '=') continue;
+        j++;
+        while (j < len && (buf[j] == ' ' || buf[j] == '\t' || buf[j] == '"')) j++;
+        if (j + vlen <= len && mem_eq(buf + j, val, vlen)) {
+            size_t after = j + vlen;
+            if (after == len || buf[after] == '\0' || buf[after] == ' ' ||
+                buf[after] == '\n' || buf[after] == '\r' || buf[after] == '"' ||
+                buf[after] == '\t') {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+static inline uint32_t read_le32(const uint8_t *p) {
+    return ((uint32_t)p[0]) |
+           ((uint32_t)p[1] << 8) |
+           ((uint32_t)p[2] << 16) |
+           ((uint32_t)p[3] << 24);
+}
+
 static inline uint32_t align4(uint32_t v) {
     return (v + 3U) & ~3U;
 }
@@ -120,6 +160,52 @@ static struct prop_val fdt_find_prop_d1(const uint8_t *fdt, const char *node_pre
     return res;
 }
 
+static uint64_t prop_read_addr(struct prop_val p) {
+    if (!p.found) return 0;
+    if (p.len == 8) {
+        return ((uint64_t)read_be32(p.data) << 32) | (uint64_t)read_be32(p.data + 4);
+    } else if (p.len == 4) {
+        return (uint64_t)read_be32(p.data);
+    }
+    return 0;
+}
+
+static int detect_abl_charger_mode(const uint8_t *abl_fdt,
+                                   struct prop_val abl_initrd_start,
+                                   struct prop_val abl_initrd_end) {
+    /* 1. Check ABL /chosen/bootargs */
+    struct prop_val abl_args = fdt_find_prop_d1(abl_fdt, "chosen", "bootargs");
+    if (abl_args.found && abl_args.len > 0 && abl_args.len <= 16384) {
+        if (contains_charger_mode(abl_args.data, abl_args.len)) return 1;
+    }
+
+    /* 2. Check Android Header v4 bootconfig trailer at end of ABL initrd */
+    uint64_t istart = prop_read_addr(abl_initrd_start);
+    uint64_t iend   = prop_read_addr(abl_initrd_end);
+#ifdef HOST_TEST
+    if (istart != 0 && iend > istart && (iend - istart) >= 20 && (iend - istart) <= 0x10000000ULL) {
+#else
+    if (istart >= 0x80000000ULL && iend > istart && iend <= 0x200000000ULL &&
+        (iend - istart) >= 20 && (iend - istart) <= 0x10000000ULL) {
+#endif
+        const uint8_t *endp = (const uint8_t *)(uintptr_t)iend;
+        uint64_t total = iend - istart;
+        for (uint32_t slack = 0; slack < 4; slack++) {
+            if (total < 20 + slack) break;
+            const uint8_t *magic = endp - 12 - slack;
+            if (mem_eq(magic, "#BOOTCONFIG\n", 12)) {
+                uint32_t bc_size = read_le32(magic - 8);
+                if (bc_size > 0 && bc_size <= 32768 && (uint64_t)bc_size + 20 + slack <= total) {
+                    const uint8_t *bc_data = magic - 8 - bc_size;
+                    if (contains_charger_mode(bc_data, bc_size)) return 1;
+                }
+                break;
+            }
+        }
+    }
+    return 0;
+}
+
 static void emit_be32(uint8_t *buf, uint32_t *pos, uint32_t v) {
     write_be32(buf + *pos, v);
     *pos += 4;
@@ -160,6 +246,7 @@ uint32_t patch_dtb(const uint8_t *abl_fdt, const uint8_t *in_dtb, uint8_t *out_d
     struct prop_val mem_reg = fdt_find_prop_d1(abl_fdt, "memory", "reg");
     struct prop_val initrd_start = fdt_find_prop_d1(abl_fdt, "chosen", "linux,initrd-start");
     struct prop_val initrd_end = fdt_find_prop_d1(abl_fdt, "chosen", "linux,initrd-end");
+    int is_charger_mode = detect_abl_charger_mode(abl_fdt, initrd_start, initrd_end);
 
     uint8_t ov_start_be[8], ov_end_be[8];
     if (override_initrd_size > 0) {
@@ -254,6 +341,16 @@ uint32_t patch_dtb(const uint8_t *abl_fdt, const uint8_t *in_dtb, uint8_t *out_d
             } else if (in_chosen && depth == 2 &&
                        (str_eq(pname, "linux,initrd-start") || str_eq(pname, "linux,initrd-end"))) {
                 /* already injected */
+            } else if (in_chosen && depth == 2 && is_charger_mode && str_eq(pname, "bootargs") && len > 0 && len < 1024) {
+                const char *suffix = " systemd.unit=rog7-charger.target rog7.charger=1";
+                uint32_t slen = (uint32_t)str_len(suffix);
+                uint32_t base_len = len;
+                while (base_len > 0 && pdata[base_len - 1] == '\0') base_len--;
+                uint8_t new_args[1200];
+                copy_bytes(new_args, pdata, base_len);
+                copy_bytes(new_args + base_len, (const uint8_t *)suffix, slen);
+                new_args[base_len + slen] = '\0';
+                emit_prop(out_dtb, &out_pos, nameoff, new_args, base_len + slen + 1);
             } else {
                 emit_prop(out_dtb, &out_pos, nameoff, pdata, len);
             }

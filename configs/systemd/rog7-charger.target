@@ -1,0 +1,6 @@
+[Unit]
+Description=ASUS ROG Phone 7 Offline Charger Mode
+Requires=basic.target
+After=basic.target
+AllowIsolate=yes
+Wants=rog7-charger.service

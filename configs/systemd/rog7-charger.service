@@ -1,0 +1,13 @@
+[Unit]
+Description=ASUS ROG Phone 7 Offline Charger Handler
+After=basic.target systemd-udev-settle.service
+Conflicts=sddm.service NetworkManager.service ModemManager.service bluetooth.service sing-box.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/rog7-charger-mode.py
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=rog7-charger.target
